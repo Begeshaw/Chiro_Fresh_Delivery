@@ -1,0 +1,15 @@
+{
+  "name": "chiro-fresh-delivery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web-Based Fresh Delivery System for Chiro City, Ethiopia",
+  "scripts": {
+    "install:all": "npm --prefix client install && npm --prefix server install",
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server run dev",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
+    "build:client": "npm --prefix client run build"
+  }
+}

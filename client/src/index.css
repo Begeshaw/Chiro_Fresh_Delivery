@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --color-fresh-50: #f0fdf4;
+  --color-fresh-100: #dcfce7;
+  --color-fresh-600: #16a34a;
+  --color-fresh-700: #15803d;
+  --color-fresh-800: #166534;
+  --color-accent-500: #f97316;
+  --color-accent-600: #ea580c;
+}
