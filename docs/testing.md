@@ -1,39 +1,57 @@
 # Testing Documentation — Chiro Fresh Delivery
 
-> Unit, API, RLS, and k6 load test reports will be documented here as each phase is verified.
+## 1. Automated Test Summary
 
-## Phase 1 Baseline
-- Server: `GET /api/health` and 404 fallback verified with Vitest + Supertest.
-- Client: `HomePage` verified with Vitest + React Testing Library.
+### Backend (`npm.cmd --prefix server test`)
+**10 test files, 34 tests passing:**
+- `tests/health.test.js` (2 tests): `/api/health` availability and 404 JSON fallback.
+- `tests/migrations.test.js` (6 tests): 14 tables, UUID keys, constraints, triggers, atomic RPCs, RLS enabled everywhere, 2 MB JPG/PNG/WebP storage policy, `[SAMPLE DATA]` seed marker.
+- `tests/auth.test.js` (6 tests): forbids `admin` self-registration, sets farmers/drivers `pending`, blocks suspended users (`403`), prevents self-promotion on `PATCH /api/auth/me`, admin approval & audit log creation.
+- `tests/rls_security.test.js` (3 tests): verifies `401` unauthenticated and `403` cross-role/unapproved access denials across all protected endpoints, and validates SQL RLS rules against direct client tampering.
+- `tests/products.test.js` (4 tests): public search hides sold-out listings, role guards on farmer product CRUD, farmer ownership checks, and signed image upload validation (JPG/PNG/WebP, max 2 MB).
+- `tests/orders.test.js` (4 tests): single-farmer order enforcement, server price/kebele fee calculations, `idempotency_key` deduplication, stock checks, atomic `confirm_order_and_reserve_stock`, cancel stock restoration + wallet refund, and farmer rejection.
+- `tests/payments.test.js` (2 tests): Chapa initialization, HMAC webhook signature check, `/verify` amount/currency/`tx_ref` validation, test wallet top-up, and non-negative balance guard.
+- `tests/deliveries.test.js` (3 tests): suggested driver ranking (fewest active deliveries), payment-before-assignment enforcement, 6-digit delivery code verification + COD collection, failure stock restore + wallet refund, and notifications.
+- `tests/admin_feedback.test.js` (2 tests): one rating per delivered order, admin-only guards, category/kebele CRUD, sales reports, settlement calculation/payout, and farmer settlement view.
+- `tests/smart_features.test.js` (2 tests): market price board min/avg/max calculations and customer favorites CRUD.
 
-## Phase 2 Database Schema & RLS Checks
-- Static SQL & migration structure verified in `server/tests/migrations.test.js` (14 tables, UUID keys, constraints, triggers, atomic RPCs, RLS enabled on all 14 tables, storage MIME/size caps, sample seed labeling).
-- Live PostgreSQL/Supabase execution and cross-role RLS integration checks will run once a Supabase project is linked.
+### Frontend (`npm.cmd --prefix client test`)
+**9 test files, 18 tests passing:**
+- `src/pages/HomePage.test.jsx` (2 tests)
+- `src/pages/AuthPages.test.jsx` (2 tests)
+- `src/pages/BrowsePage.test.jsx` (2 tests)
+- `src/pages/CartPage.test.jsx` (1 test)
+- `src/pages/WalletPage.test.jsx` (1 test)
+- `src/pages/DeliveryTracking.test.jsx` (2 tests)
+- `src/pages/AdminDashboard.test.jsx` (2 tests)
+- `src/pages/SmartFeatures.test.jsx` (4 tests)
+- `src/utils/utils.test.js` (2 tests)
 
-## Phase 3 Authentication, RBAC & Account Approval
-- Server API tests (`server/tests/auth.test.js`): verifies self-registration rejects `admin`, farmers/drivers start `pending`, suspended users get `403`, `PATCH /api/auth/me` cannot elevate role/approval, non-admins are blocked from `/api/admin/*`, and admins can approve accounts.
-- Client UI tests (`client/src/pages/AuthPages.test.jsx`): verifies registration role selector excludes `admin`, dynamically shows farmer fields, and `ProtectedRoute` redirects unauthenticated visitors to `/login`.
+---
 
-## Phase 4 Products, Image Upload & Catalogue
-- Server API tests (`server/tests/products.test.js`): verifies public search hides sold-out products, unapproved farmers and customers are blocked from `/api/farmer/products`, farmer ownership is enforced on edits, and signed upload URL rejects non-JPG/PNG/WebP or `> 2 MB` files.
-- Client UI tests (`client/src/pages/BrowsePage.test.jsx`): verifies produce card rendering, search query submission, and error/retry fallback.
+## 2. Concurrency & Load Testing
 
-## Phase 5 Cart, Ordering, Stock & Farmer Confirmation
-- Server API tests (`server/tests/orders.test.js`): verifies single-farmer enforcement, server-side pricing & kebele fee calculation, idempotency deduplication, stock checks, atomic `confirm_order_and_reserve_stock` reservation, stock restoration + wallet refund on cancel, and farmer rejection.
-- Client UI tests (`client/src/pages/CartPage.test.jsx`): verifies single-farmer cart warning and cart replacement flow.
+- **50-Concurrent-User Local Express Benchmark (`node tests/concurrency-check.mjs`):**
+  - 50 concurrent simulated users × 5 requests each (**250 total requests** across `/health`, `/kebeles`, `/categories`, `/products`, `/products/market-prices`)
+  - **Failures:** `0`
+  - **95th percentile (`p95`) latency:** `143.92 ms` (target `< 3000 ms`)
+  - **Max latency:** `160.87 ms`
+- **k6 Load Test Script ([tests/k6/load-test.js](file:///d:/Chiro_Fresh_Delivery/tests/k6/load-test.js)):**
+  - Configured for 50 virtual users (`p(95) < 3000 ms`, failure rate `< 1%`).
+  - *Note:* `k6` CLI is not installed in the current Windows environment; run `k6 run -e API_BASE_URL=http://localhost:5000/api tests/k6/load-test.js` once `k6` is installed.
+- **Live Supabase RLS Check ([tests/rls-live-check.mjs](file:///d:/Chiro_Fresh_Delivery/tests/rls-live-check.mjs)):**
+  - Ready to run against your live Supabase project after applying migrations (`SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... node tests/rls-live-check.mjs`).
 
-## Phase 6 Payments & Test Wallet
-- Server API tests (`server/tests/payments.test.js`): verifies Chapa payment initialization, webhook HMAC signature validation, server-to-server `/verify` checks rejecting mismatched amounts, valid verification marking order `paid`, test wallet top-up, and non-negative wallet balance enforcement.
-- Client UI tests (`client/src/pages/WalletPage.test.jsx`): verifies wallet balance, ledger history, and test-mode top-up flow.
+---
 
-## Phase 7 Delivery Assignment, Tracking & Notifications
-- Server API tests (`server/tests/deliveries.test.js`): verifies suggested-driver ranking, payment-before-assignment enforcement, pickup transition, 6-digit delivery code verification + COD collection, delivery failure stock restoration + wallet refund, and notifications.
-- Client UI tests (`client/src/pages/DeliveryTracking.test.jsx`): verifies `OrderTimeline` progress/terminal states and `DriverDeliveriesPage` 6-digit code completion.
+## 3. User Acceptance Testing (UAT) Checklist
 
-## Phase 8 Admin Dashboard, Reports, Settlements & Feedback
-- Server API tests (`server/tests/admin_feedback.test.js`): verifies one-rating-per-delivered-order enforcement, admin-only guards, category/kebele management, aggregated sales/kebele reports, settlement calculation/payout, and farmer settlement view.
-- Client UI tests (`client/src/pages/AdminDashboard.test.jsx`): verifies `AdminDashboardPage` metrics/order monitor and `FarmerSettlementsPage` sales summary.
-
-## Phase 9 Translations & Smart Features
-- Server API tests (`server/tests/smart_features.test.js`): verifies market price board min/avg/max calculations (excluding sold-out items) and customer favorites CRUD.
-- Client UI tests (`client/src/pages/SmartFeatures.test.jsx`): verifies freshness badge ("Harvested today"), MarketBoardPage price display, FarmerProductsPage low-stock alert, and AdminCharts rendering.
+| # | Role | Scenario | Expected Result |
+|---|---|---|---|
+| 1 | Guest / All | Switch language (`English`, `Afaan Oromoo`, `አማርኛ`) on 360 px mobile & desktop | All UI labels switch cleanly with no horizontal scroll overflow |
+| 2 | Customer | Register, browse/search produce, add from 2nd farmer | Cart warns and offers replacing cart rather than mixing farmers |
+| 3 | Customer | Place order with Chapa test number (`0900123456`) or Test Wallet | Server calculates total; webhook + `/verify` marks order `paid` |
+| 4 | Farmer | Register (starts pending), approved by Admin, upload compressed photo (`<= 2 MB`), confirm order | Stock reserved atomically; low-stock alert shown when threshold reached |
+| 5 | Admin | View suggested driver, assign paid/COD order, monitor charts, pay farmer settlement | Top driver ranked by fewest active deliveries; settlement marked `paid` |
+| 6 | Driver | Confirm pickup, enter customer's 6-digit code to deliver (or record failure) | Code mismatch rejected; valid code completes delivery & collects COD; failure restores stock & refunds paid order |
+| 7 | Customer | Rate delivered order once, click "Order again", print receipt | Rating saved once; "Order again" refills cart; receipt prints cleanly |
