@@ -3,6 +3,16 @@
 -- Every table has RLS enabled and explicit role-based access rules.
 -- ============================================================================
 
+-- Ensure Supabase roles have schema & table privileges alongside RLS policies
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT ON public.kebeles, public.categories, public.products, public.feedback TO anon, authenticated;
+GRANT SELECT, UPDATE ON public.profiles, public.notifications TO authenticated;
+GRANT SELECT ON public.orders, public.order_items, public.payments, public.wallet_entries, public.deliveries, public.settlements TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.products, public.favorites TO authenticated;
+GRANT INSERT ON public.feedback TO authenticated;
+
 -- Enable RLS on all 14 tables
 ALTER TABLE public.kebeles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;

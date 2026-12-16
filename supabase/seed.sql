@@ -41,40 +41,46 @@ DECLARE
   v_cat_herb uuid := '22222222-2222-4222-8222-222222222204';
   v_cat_dairy uuid := '22222222-2222-4222-8222-222222222205';
 BEGIN
+  -- Ensure pgcrypto functions (crypt, gen_salt) resolve whether installed in public or extensions schema
+  SET LOCAL search_path = public, extensions, auth;
+
   -- Create sample auth.users rows if they do not already exist
+  -- Empty strings on token columns keep Supabase GoTrue signInWithPassword compatible
   INSERT INTO auth.users (
     id, instance_id, aud, role, email, encrypted_password,
-    email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+    email_confirmed_at, confirmation_token, recovery_token,
+    email_change_token_new, email_change,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   )
   VALUES
     (
       v_admin_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
       'admin.sample@chirofresh.local', crypt('SamplePass123!', gen_salt('bf')),
-      now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb,
       '{"full_name":"Sample Chiro Admin","phone":"+251900000001"}'::jsonb, now(), now()
     ),
     (
       v_farmer1_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
       'farmer1.sample@chirofresh.local', crypt('SamplePass123!', gen_salt('bf')),
-      now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb,
       '{"full_name":"Abebe Tadesse (Sample Farmer)","phone":"+251900000002","role":"farmer"}'::jsonb, now(), now()
     ),
     (
       v_farmer2_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
       'farmer2.sample@chirofresh.local', crypt('SamplePass123!', gen_salt('bf')),
-      now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb,
       '{"full_name":"Chaltu Gemechu (Sample Farmer)","phone":"+251900000003","role":"farmer"}'::jsonb, now(), now()
     ),
     (
       v_driver1_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
       'driver1.sample@chirofresh.local', crypt('SamplePass123!', gen_salt('bf')),
-      now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb,
       '{"full_name":"Dawit Bekele (Sample Rider)","phone":"+251900000004","role":"delivery"}'::jsonb, now(), now()
     ),
     (
       v_customer1_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
       'customer1.sample@chirofresh.local', crypt('SamplePass123!', gen_salt('bf')),
-      now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      now(), '', '', '', '', '{"provider":"email","providers":["email"]}'::jsonb,
       '{"full_name":"Bontu Mohammed (Sample Customer)","phone":"+251900000005","role":"customer"}'::jsonb, now(), now()
     )
   ON CONFLICT (id) DO NOTHING;

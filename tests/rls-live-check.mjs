@@ -1,10 +1,13 @@
 /**
  * Live Supabase RLS verification script.
  * Usage (after applying migrations to Supabase):
- *   SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... node tests/rls-live-check.mjs
+ *   node --env-file=server/.env tests/rls-live-check.mjs
  */
 import assert from 'node:assert/strict';
-import { createClient } from '@supabase/supabase-js';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createClient } = require('../server/node_modules/@supabase/supabase-js');
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
