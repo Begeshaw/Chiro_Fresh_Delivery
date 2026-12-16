@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Delivery Dashboard — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link active" href="./dashboard.html">Overview &amp; Availability</a>
+            <a class="dash-link" href="./assignments.html">Active Assignments</a>
+            <a class="dash-link" href="./history.html">Delivery History</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;" id="welcome-driver">Delivery Dashboard</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Manage your active Chiro deliveries, pickup confirmations, and delivery earnings.</p>
+            </div>
+            <a href="./assignments.html" class="btn btn-primary btn-sm">Open Active Assignments</a>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Active / Pending</div><div class="kpi-value text-orange" id="d-active">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Completed Deliveries</div><div class="kpi-value text-green" id="d-done">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Delivery Earnings</div><div class="kpi-value text-green" id="d-earn">—</div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card card-green">
+              <h2 style="margin:0 0 1rem;font-size:1.1rem;">Rider Profile &amp; Availability</h2>
+              <form id="driver-profile-form">
+                <div class="form-group">
+                  <label class="form-label" for="dp-name">Full Name</label>
+                  <input id="dp-name" class="form-control" required minlength="2" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="dp-phone">Phone Number</label>
+                  <input id="dp-phone" class="form-control" required minlength="9" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="dp-vehicle">Vehicle Type</label>
+                  <input id="dp-vehicle" class="form-control" placeholder="e.g. Bajaj / Motorcycle / Bicycle" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;">
+                  <input id="dp-avail" type="checkbox" />
+                  <label for="dp-avail" style="font-weight:600;font-size:0.9rem;">Available for new delivery assignments</label>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Update Rider Status</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+                <h2 style="margin:0;font-size:1.1rem;">Current Assignments</h2>
+                <a href="./assignments.html" class="text-green" style="font-size:0.84rem;font-weight:700;">Manage</a>
+              </div>
+              <div id="recent-deliveries"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { requireRole, updateOwnProfile } from '../../js/services/authService.js';
+      import { listDriverDeliveries } from '../../js/services/deliveryService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['delivery']);
+      if (profile) {
+        document.getElementById('welcome-driver').textContent = `Welcome, ${profile.full_name}`;
+        document.getElementById('dp-name').value = profile.full_name || '';
+        document.getElementById('dp-phone').value = profile.phone || '';
+        document.getElementById('dp-vehicle').value = profile.vehicle_type || '';
+        document.getElementById('dp-avail').checked = Boolean(profile.is_available);
+
+        document.getElementById('driver-profile-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await updateOwnProfile({
+              full_name: document.getElementById('dp-name').value.trim(),
+              phone: document.getElementById('dp-phone').value.trim(),
+              vehicle_type: document.getElementById('dp-vehicle').value.trim() || null,
+              is_available: document.getElementById('dp-avail').checked,
+            });
+            showToast('Rider profile and availability updated.');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        const recentEl = document.getElementById('recent-deliveries');
+        renderLoading(recentEl);
+        try {
+          const { deliveries, summary } = await listDriverDeliveries(profile.id);
+          document.getElementById('d-active').textContent = String(summary.activeCount);
+          document.getElementById('d-done').textContent = String(summary.completedCount);
+          document.getElementById('d-earn').textContent = formatEtb(summary.totalEarnings);
+
+          const active = deliveries.filter((d) => ['assigned', 'picked_up'].includes(d.status));
+          if (!active.length) {
+            renderEmpty(recentEl, 'No active deliveries', 'Assigned Chiro delivery orders will appear here.');
+          } else {
+            recentEl.innerHTML = active.slice(0, 5).map((d) => `
+              <div style="padding:0.65rem 0;border-bottom:1px solid var(--gray-100);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                <div>
+                  <strong>${escapeHtml(d.order?.order_number || 'Order')}</strong>
+                  <div class="text-muted" style="font-size:0.82rem;">${escapeHtml(d.order?.kebele?.name || 'Chiro')} &bull; ${escapeHtml(d.order?.delivery_address || '')}</div>
+                </div>
+                <span class="badge badge-orange">${escapeHtml(d.order?.status || d.status)}</span>
+              </div>
+            `).join('');
+          }
+        } catch (err) {
+          renderError(recentEl, err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

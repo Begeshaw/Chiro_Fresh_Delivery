@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Customer Dashboard — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link active" href="./dashboard.html">Overview & Profile</a>
+            <a class="dash-link" href="./cart.html">Cart & Checkout</a>
+            <a class="dash-link" href="./orders.html">My Orders</a>
+            <a class="dash-link" href="./wallet.html">Wallet & Payments</a>
+            <a class="dash-link" href="./favorites.html">Favorites</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.35rem;" id="welcome-name">Customer Dashboard</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">Track your orders, manage your Chiro kebele, and browse fresh harvests.</p>
+
+          <div class="kpi-grid" id="cust-kpis">
+            <div class="kpi-card"><div class="kpi-label">Total Orders</div><div class="kpi-value" id="kpi-total">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active / Pending</div><div class="kpi-value" id="kpi-pending">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Delivered</div><div class="kpi-value text-green" id="kpi-done">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Test Wallet</div><div class="kpi-value text-orange" id="kpi-wallet">—</div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card card-green">
+              <h2 style="margin:0 0 1rem;font-size:1.1rem;">My Profile</h2>
+              <form id="profile-form">
+                <div class="form-group">
+                  <label class="form-label" for="p-name">Full Name</label>
+                  <input id="p-name" class="form-control" required minlength="2" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="p-phone">Phone Number</label>
+                  <input id="p-phone" class="form-control" required minlength="9" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="p-kebele">Default Kebele</label>
+                  <select id="p-kebele" class="form-control"><option value="">Select kebele</option></select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+                <h2 style="margin:0;font-size:1.1rem;">Recent Orders</h2>
+                <a href="./orders.html" class="text-green" style="font-size:0.84rem;font-weight:700;">View all</a>
+              </div>
+              <div id="recent-orders"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { requireRole, updateOwnProfile } from '../../js/services/authService.js';
+      import { listCustomerOrders } from '../../js/services/orderService.js';
+      import { getWalletData } from '../../js/services/paymentService.js';
+      import { listActiveKebeles } from '../../js/services/productService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['customer']);
+      if (profile) {
+        document.getElementById('welcome-name').textContent = `Welcome, ${profile.full_name}`;
+        document.getElementById('p-name').value = profile.full_name || '';
+        document.getElementById('p-phone').value = profile.phone || '';
+
+        const kebeleSelect = document.getElementById('p-kebele');
+        listActiveKebeles().then((rows) => {
+          rows.forEach((k) => {
+            const opt = document.createElement('option');
+            opt.value = k.id;
+            opt.textContent = k.name;
+            if (k.id === profile.kebele_id) opt.selected = true;
+            kebeleSelect.appendChild(opt);
+          });
+        });
+
+        document.getElementById('profile-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await updateOwnProfile({
+              full_name: document.getElementById('p-name').value.trim(),
+              phone: document.getElementById('p-phone').value.trim(),
+              kebele_id: kebeleSelect.value || null,
+            });
+            showToast('Profile saved');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        const recentBox = document.getElementById('recent-orders');
+        async function loadSummary() {
+          renderLoading(recentBox);
+          try {
+            const [orders, wallet] = await Promise.all([
+              listCustomerOrders(profile.id),
+              getWalletData(profile.id),
+            ]);
+            document.getElementById('kpi-total').textContent = String(orders.length);
+            document.getElementById('kpi-pending').textContent = String(
+              orders.filter((o) => !['delivered', 'rejected', 'cancelled', 'failed'].includes(o.status)).length
+            );
+            document.getElementById('kpi-done').textContent = String(
+              orders.filter((o) => o.status === 'delivered').length
+            );
+            document.getElementById('kpi-wallet').textContent = formatEtb(wallet.balance);
+
+            if (!orders.length) {
+              renderEmpty(recentBox, 'No orders yet', 'Browse produce to place your first order.');
+              return;
+            }
+            recentBox.innerHTML = orders
+              .slice(0, 4)
+              .map(
+                (o) => `
+              <a href="./order-detail.html?id=${encodeURIComponent(o.id)}" style="display:flex;justify-content:space-between;align-items:center;padding:0.65rem 0;border-bottom:1px solid var(--border-light);">
+                <div>
+                  <strong style="font-size:0.9rem;">${escapeHtml(o.order_number)}</strong>
+                  <div class="text-muted" style="font-size:0.78rem;">${formatEtb(o.total_amount)}</div>
+                </div>
+                <span class="badge badge-green">${escapeHtml(o.status)}</span>
+              </a>
+            `
+              )
+              .join('');
+          } catch (err) {
+            renderError(recentBox, err.message, loadSummary);
+          }
+        }
+        loadSummary();
+      }
+    </script>
+  </body>
+</html>

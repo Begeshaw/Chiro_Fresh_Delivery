@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reports, Kebeles &amp; Feedback — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link active" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;">Reports, Kebeles, Settlements &amp; Feedback</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Configure Chiro City kebele delivery fees, pay farmer settlements, print reports, and review feedback.</p>
+            </div>
+            <button type="button" onclick="window.print()" class="btn btn-outline btn-sm no-print">Print Summary Report</button>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:1.25rem;">
+            <div class="card card-green">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Chiro Kebeles &amp; Delivery Fees</h2>
+              <form id="kebele-form" style="margin-bottom:1rem;">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="k-name">Kebele Name (EN)</label><input id="k-name" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label" for="k-fee">Delivery Fee (ETB)</label><input id="k-fee" type="number" step="0.5" min="0" class="form-control" required /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="k-om">Name (Afaan Oromo)</label><input id="k-om" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label" for="k-am">Name (Amharic)</label><input id="k-am" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Add Kebele Zone</button>
+              </form>
+              <div id="kebeles-list"></div>
+            </div>
+
+            <div class="card card-green">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Create Farmer Settlement Batch</h2>
+              <form id="settlement-form" style="margin-bottom:1rem;">
+                <div class="form-group">
+                  <label class="form-label" for="st-farmer">Farmer</label>
+                  <select id="st-farmer" class="form-control" required></select>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="st-start">Period Start</label><input id="st-start" type="date" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label" for="st-end">Period End</label><input id="st-end" type="date" class="form-control" required /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="st-fee">Platform Fee (%)</label><input id="st-fee" type="number" min="0" max="30" step="0.5" value="0" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label" for="st-note">Reference Note</label><input id="st-note" class="form-control" placeholder="e.g. CBE transfer batch" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Generate Settlement</button>
+              </form>
+              <div id="settlements-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Customer Feedback &amp; Ratings</h2>
+            <div id="feedback-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import {
+        adminCreateKebele,
+        adminCreateSettlement,
+        adminListFeedback,
+        adminListKebeles,
+        adminListSettlements,
+        adminListUsers,
+        adminMarkSettlementPaid,
+        adminToggleKebele,
+      } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const today = new Date().toISOString().slice(0, 10);
+        document.getElementById('st-end').value = today;
+        document.getElementById('st-start').value = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+
+        const kebelesEl = document.getElementById('kebeles-list');
+        const settlementsEl = document.getElementById('settlements-list');
+        const feedbackEl = document.getElementById('feedback-list');
+
+        const loadKebeles = async () => {
+          const rows = await adminListKebeles();
+          kebelesEl.innerHTML = rows.map((k) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.45rem 0;border-bottom:1px solid var(--gray-100);font-size:0.86rem;">
+              <div><strong>${escapeHtml(k.name)}</strong> &bull; ${formatEtb(k.delivery_fee)}</div>
+              <button type="button" class="btn btn-outline btn-sm tog-k" data-id="${k.id}" data-next="${!k.is_active}">${k.is_active ? 'Disable' : 'Enable'}</button>
+            </div>
+          `).join('');
+          kebelesEl.querySelectorAll('.tog-k').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              try {
+                await adminToggleKebele(btn.dataset.id, btn.dataset.next === 'true');
+                loadKebeles();
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+            });
+          });
+        };
+
+        const loadSettlements = async () => {
+          const rows = await adminListSettlements();
+          if (!rows.length) {
+            renderEmpty(settlementsEl, 'No settlements yet', 'Create a settlement batch for any farmer with delivered orders.');
+            return;
+          }
+          settlementsEl.innerHTML = rows.map((s) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;padding:0.55rem 0;border-bottom:1px solid var(--gray-100);font-size:0.86rem;">
+              <div>
+                <strong>${escapeHtml(s.farmer?.farm_name || s.farmer?.full_name || 'Farmer')}</strong>
+                &bull; ${formatEtb(s.net_amount)}
+                <div class="text-muted" style="font-size:0.78rem;">${formatDate(s.period_start)} to ${formatDate(s.period_end)}</div>
+              </div>
+              <div style="display:flex;gap:0.4rem;align-items:center;">
+                <span class="badge ${s.status === 'paid' ? 'badge-green' : 'badge-orange'}">${escapeHtml(s.status)}</span>
+                ${s.status !== 'paid' ? `<button type="button" class="btn btn-primary btn-sm pay-set" data-id="${s.id}">Mark Paid</button>` : ''}
+              </div>
+            </div>
+          `).join('');
+
+          settlementsEl.querySelectorAll('.pay-set').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const ref = window.prompt('Enter payment reference (optional):', 'TX-SETTLED') || '';
+              btn.disabled = true;
+              try {
+                await adminMarkSettlementPaid(btn.dataset.id, ref);
+                showToast('Settlement marked as paid.');
+                loadSettlements();
+              } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+              }
+            });
+          });
+        };
+
+        adminListUsers({ role: 'farmer', approvalStatus: 'approved' }).then((farmers) => {
+          document.getElementById('st-farmer').innerHTML = farmers.map((f) =>
+            `<option value="${f.id}">${escapeHtml(f.farm_name || f.full_name)}</option>`
+          ).join('');
+        }).catch(() => {});
+
+        document.getElementById('kebele-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await adminCreateKebele({
+              name: document.getElementById('k-name').value.trim(),
+              delivery_fee: Number(document.getElementById('k-fee').value),
+              name_om: document.getElementById('k-om').value.trim() || null,
+              name_am: document.getElementById('k-am').value.trim() || null,
+              is_active: true,
+            });
+            showToast('Kebele zone created.');
+            document.getElementById('kebele-form').reset();
+            loadKebeles();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        document.getElementById('settlement-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await adminCreateSettlement({
+              farmer_id: document.getElementById('st-farmer').value,
+              period_start: document.getElementById('st-start').value,
+              period_end: document.getElementById('st-end').value,
+              platform_fee_percent: Number(document.getElementById('st-fee').value || 0),
+              reference_note: document.getElementById('st-note').value.trim(),
+            });
+            showToast('Settlement batch generated.');
+            loadSettlements();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        renderLoading(feedbackEl);
+        adminListFeedback().then((rows) => {
+          if (!rows.length) {
+            renderEmpty(feedbackEl, 'No feedback yet', 'Customer order ratings and comments will appear here.');
+            return;
+          }
+          feedbackEl.innerHTML = rows.map((f) => `
+            <div style="padding:0.75rem 0;border-bottom:1px solid var(--gray-100);">
+              <div style="display:flex;justify-content:space-between;">
+                <strong>${'★'.repeat(f.rating)}${'☆'.repeat(5 - f.rating)} (${f.rating}/5)</strong>
+                <span class="text-muted" style="font-size:0.8rem;">${formatDate(f.created_at)}</span>
+              </div>
+              <p style="margin:0.35rem 0 0;font-size:0.9rem;">${escapeHtml(f.comment || 'Verified delivery rating.')}</p>
+            </div>
+          `).join('');
+        }).catch((err) => renderError(feedbackEl, err.message));
+
+        loadKebeles().catch(() => {});
+        loadSettlements().catch(() => {});
+      }
+    </script>
+  </body>
+</html>

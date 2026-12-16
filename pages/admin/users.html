@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>User Management — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link active" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">User Management</h1>
+          <p class="text-muted" style="margin:0 0 1rem;font-size:0.9rem;">Search accounts by name or phone, filter by role, and approve pending Farmers &amp; Delivery Riders.</p>
+
+          <div id="pending-banner" class="card hidden" style="margin-bottom:1rem;background:var(--orange-50);border-color:#fed7aa;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">
+            <span id="pending-banner-text" style="font-size:0.9rem;font-weight:700;color:var(--orange-700);"></span>
+            <button type="button" id="show-pending-btn" class="btn btn-accent btn-sm">Review Pending Farmers &amp; Drivers</button>
+          </div>
+
+          <div class="card" style="margin-bottom:1rem;">
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+              <input id="u-search" class="form-control" style="flex:1;min-width:200px;" placeholder="Search name, phone, or farm name..." />
+              <select id="u-role" class="form-control" style="max-width:170px;">
+                <option value="">All Roles</option>
+                <option value="customer">Customer</option>
+                <option value="farmer">Farmer</option>
+                <option value="delivery">Delivery</option>
+                <option value="admin">Admin</option>
+              </select>
+              <select id="u-status" class="form-control" style="max-width:170px;">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card"><div id="users-container"></div></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { confirmDialog, showToast } from '../../js/components/toast.js';
+      import { adminListUsers, adminUpdateUserStatus } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const container = document.getElementById('users-container');
+        const searchEl = document.getElementById('u-search');
+        const roleEl = document.getElementById('u-role');
+        const statusEl = document.getElementById('u-status');
+        let users = [];
+
+        const render = () => {
+          const q = searchEl.value.trim().toLowerCase();
+          const filtered = users.filter((u) => {
+            if (!q) return true;
+            return (
+              (u.full_name || '').toLowerCase().includes(q) ||
+              (u.phone || '').toLowerCase().includes(q) ||
+              (u.farm_name || '').toLowerCase().includes(q)
+            );
+          });
+
+          if (!filtered.length) {
+            renderEmpty(container, 'No users found', 'Adjust filters or search terms.');
+            return;
+          }
+
+          container.innerHTML = `<div class="table-wrap"><table class="table">
+            <thead><tr><th>User</th><th>Role</th><th>Phone</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${filtered.map((u) => `
+                <tr>
+                  <td>
+                    <strong>${escapeHtml(u.full_name)}</strong>
+                    ${u.farm_name ? `<div class="text-muted" style="font-size:0.78rem;">${escapeHtml(u.farm_name)}</div>` : ''}
+                  </td>
+                  <td><span class="badge badge-gray">${escapeHtml(u.role)}</span></td>
+                  <td>${escapeHtml(u.phone || '—')}</td>
+                  <td><span class="badge ${u.approval_status === 'approved' ? 'badge-green' : u.approval_status === 'suspended' ? 'badge-red' : 'badge-orange'}">${escapeHtml(u.approval_status)}</span></td>
+                  <td>${formatDate(u.created_at)}</td>
+                  <td>
+                    ${u.id === admin.id ? '<span class="text-muted" style="font-size:0.8rem;">Current Admin</span>' : `
+                      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                        ${u.approval_status !== 'approved' ? `<button type="button" class="btn btn-primary btn-sm u-act" data-id="${u.id}" data-next="approved">Approve</button>` : ''}
+                        ${u.approval_status !== 'suspended' ? `<button type="button" class="btn btn-danger btn-sm u-act" data-id="${u.id}" data-next="suspended">Suspend</button>` : ''}
+                      </div>
+                    `}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>`;
+
+          container.querySelectorAll('.u-act').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const next = btn.dataset.next;
+              if (next === 'suspended') {
+                const ok = await confirmDialog({
+                  title: 'Suspend user account?',
+                  message: 'Suspended users are blocked from signing in until reactivated.',
+                  confirmLabel: 'Suspend',
+                });
+                if (!ok) return;
+              }
+              btn.disabled = true;
+              try {
+                await adminUpdateUserStatus(btn.dataset.id, next);
+                showToast(`User status updated to ${next}.`);
+                load();
+              } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+              }
+            });
+          });
+        };
+
+        const load = async () => {
+          renderLoading(container);
+          try {
+            users = await adminListUsers({ role: roleEl.value, approvalStatus: statusEl.value });
+            const pendingCount = users.filter((u) => u.approval_status === 'pending').length;
+            const banner = document.getElementById('pending-banner');
+            if (pendingCount > 0 && !statusEl.value) {
+              document.getElementById('pending-banner-text').textContent =
+                `${pendingCount} Farmer / Delivery account(s) waiting for Admin approval.`;
+              banner.classList.remove('hidden');
+            } else {
+              banner.classList.add('hidden');
+            }
+            render();
+          } catch (err) {
+            renderError(container, err.message, load);
+          }
+        };
+
+        document.getElementById('show-pending-btn')?.addEventListener('click', () => {
+          statusEl.value = 'pending';
+          load();
+        });
+        searchEl.addEventListener('input', render);
+        roleEl.addEventListener('change', load);
+        statusEl.addEventListener('change', load);
+        load();
+      }
+    </script>
+  </body>
+</html>

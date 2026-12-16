@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Farm Verification — Farmer Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Farm Profile</a>
+            <a class="dash-link" href="./products.html">My Products</a>
+            <a class="dash-link" href="./orders.html">Incoming Orders</a>
+            <a class="dash-link active" href="./verification.html">Farm Verification</a>
+            <a class="dash-link" href="./settlements.html">Sales &amp; Settlements</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Farmer Verification</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">
+            Upload your kebele farmer ID, cooperative certificate, or agricultural trade license to the private verification vault.
+          </p>
+
+          <div id="status-banner" class="card" style="margin-bottom:1.1rem;"></div>
+
+          <div class="grid-2" style="align-items:start;">
+            <div class="card card-green">
+              <h2 style="margin:0 0 1rem;font-size:1.1rem;">Submit Verification Documents</h2>
+              <form id="verify-form">
+                <div class="form-group">
+                  <label class="form-label" for="v-id">National ID / Kebele Farmer ID / License No.</label>
+                  <input id="v-id" class="form-control" required minlength="3" placeholder="e.g. CHIRO-KEB02-4491" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="v-size">Farm Size (Hectares, optional)</label>
+                  <input id="v-size" type="number" step="0.1" min="0.1" class="form-control" placeholder="e.g. 2.5" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="v-doc">Document Scan (JPG, PNG, WebP or PDF &le; 5 MB)</label>
+                  <input id="v-doc" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="form-control" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="v-notes">Additional Notes</label>
+                  <textarea id="v-notes" class="form-control" rows="2" placeholder="Primary crops, irrigation details, or cooperative name..."></textarea>
+                </div>
+                <button type="submit" id="v-submit" class="btn btn-primary">Submit Verification</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.1rem;">Submission History</h2>
+              <div id="verify-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { farmerListMyVerifications, farmerSubmitVerification } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['farmer'], { requireApproved: false });
+      if (profile) {
+        const banner = document.getElementById('status-banner');
+        const badgeCls = profile.approval_status === 'approved' ? 'badge-green' : profile.approval_status === 'suspended' ? 'badge-red' : 'badge-orange';
+        banner.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <strong>Account Approval Status:</strong>
+              <span class="badge ${badgeCls}" style="margin-left:0.4rem;">${escapeHtml(profile.approval_status)}</span>
+            </div>
+            <span class="text-muted" style="font-size:0.84rem;">Verification files are stored privately and visible only to you and Chiro administrators.</span>
+          </div>
+        `;
+
+        const listEl = document.getElementById('verify-list');
+        const load = async () => {
+          renderLoading(listEl);
+          try {
+            const rows = await farmerListMyVerifications(profile.id);
+            if (!rows.length) {
+              renderEmpty(listEl, 'No submissions yet', 'Submit your farmer ID or cooperative license for admin review.');
+              return;
+            }
+            listEl.innerHTML = rows.map((v) => `
+              <div style="padding:0.75rem 0;border-bottom:1px solid var(--gray-100);">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong>ID: ${escapeHtml(v.national_id_or_license)}</strong>
+                  <span class="badge ${v.status === 'approved' ? 'badge-green' : v.status === 'rejected' ? 'badge-red' : 'badge-orange'}">${escapeHtml(v.status)}</span>
+                </div>
+                <div class="text-muted" style="font-size:0.82rem;margin-top:0.2rem;">
+                  Submitted ${formatDate(v.created_at)}
+                  ${v.farm_size_hectares ? ` &bull; ${v.farm_size_hectares} ha` : ''}
+                </div>
+                ${v.rejection_reason ? `<div style="color:var(--red-700);font-size:0.84rem;margin-top:0.3rem;">Rejection reason: ${escapeHtml(v.rejection_reason)}</div>` : ''}
+              </div>
+            `).join('');
+          } catch (err) {
+            renderError(listEl, err.message, load);
+          }
+        };
+
+        document.getElementById('verify-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = document.getElementById('v-submit');
+          btn.disabled = true;
+          try {
+            await farmerSubmitVerification(profile.id, {
+              nationalIdOrLicense: document.getElementById('v-id').value.trim(),
+              farmSize: document.getElementById('v-size').value,
+              notes: document.getElementById('v-notes').value.trim(),
+              file: document.getElementById('v-doc').files?.[0],
+            });
+            showToast('Verification request submitted for administrator review.');
+            document.getElementById('verify-form').reset();
+            load();
+          } catch (err) {
+            showToast(err.message, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        load();
+      }
+    </script>
+  </body>
+</html>

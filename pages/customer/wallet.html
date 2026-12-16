@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wallet & Payments — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview & Profile</a>
+            <a class="dash-link" href="./cart.html">Cart & Checkout</a>
+            <a class="dash-link" href="./orders.html">My Orders</a>
+            <a class="dash-link active" href="./wallet.html">Wallet & Payments</a>
+            <a class="dash-link" href="./favorites.html">Favorites</a>
+          </nav>
+        </aside>
+        <section>
+          <div class="card" style="background:linear-gradient(135deg,#15803d,#14532d);color:#fff;margin-bottom:1.25rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-weight:600;">Test-Mode Wallet Balance</span>
+              <span class="badge" style="background:rgba(255,255,255,0.2);color:#fff;">No Real Money</span>
+            </div>
+            <div id="wallet-balance" style="font-size:2rem;font-weight:800;margin-top:0.5rem;">0.00 ETB</div>
+          </div>
+
+          <div class="card card-green" style="margin-bottom:1.25rem;">
+            <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Add Test Funds</h2>
+            <form id="topup-form" style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+              <input id="topup-amt" type="number" min="1" max="10000" value="250" class="form-control" style="max-width:200px;" required />
+              <button type="submit" class="btn btn-accent">Top Up Test Wallet</button>
+            </form>
+          </div>
+
+          <h2 style="font-size:1.1rem;">Wallet Ledger</h2>
+          <div id="wallet-ledger" style="margin-bottom:1.5rem;"></div>
+
+          <h2 style="font-size:1.1rem;">Payment History</h2>
+          <div id="payments-box"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { getWalletData, listMyPayments, topupTestWallet } from '../../js/services/paymentService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['customer']);
+      const ledgerBox = document.getElementById('wallet-ledger');
+      const payBox = document.getElementById('payments-box');
+
+      async function load() {
+        renderLoading(ledgerBox);
+        renderLoading(payBox);
+        try {
+          const [w, payments] = await Promise.all([
+            getWalletData(profile.id),
+            listMyPayments(profile.id),
+          ]);
+          document.getElementById('wallet-balance').textContent = formatEtb(w.balance);
+
+          if (!w.entries.length) {
+            renderEmpty(ledgerBox, 'No wallet entries yet');
+          } else {
+            ledgerBox.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
+              ${w.entries.map((e) => `<tr><td>${formatDate(e.created_at)}</td><td><span class="badge badge-green">${escapeHtml(e.entry_type)}</span></td><td>${escapeHtml(e.description)}</td><td class="${e.signed_amount >= 0 ? 'text-green' : 'text-orange'}"><strong>${e.signed_amount >= 0 ? '+' : ''}${formatEtb(e.signed_amount)}</strong></td><td>${formatEtb(e.balance_after)}</td></tr>`).join('')}
+            </tbody></table></div>`;
+          }
+
+          if (!payments.length) {
+            renderEmpty(payBox, 'No payment transactions yet');
+          } else {
+            payBox.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Order</th><th>Provider</th><th>Ref</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+              ${payments.map((p) => `<tr><td>${formatDate(p.created_at)}</td><td>${escapeHtml(p.order?.order_number || '—')}</td><td>${escapeHtml(p.provider)}</td><td>${escapeHtml(p.tx_ref)}</td><td>${formatEtb(p.amount)}</td><td><span class="badge badge-green">${escapeHtml(p.status)}</span></td></tr>`).join('')}
+            </tbody></table></div>`;
+          }
+        } catch (err) {
+          renderError(ledgerBox, err.message, load);
+        }
+      }
+
+      document.getElementById('topup-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await topupTestWallet(document.getElementById('topup-amt').value, crypto.randomUUID());
+          showToast('Test funds added!');
+          load();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+
+      if (profile) load();
+    </script>
+  </body>
+</html>

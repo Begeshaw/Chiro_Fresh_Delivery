@@ -1,25 +1,16 @@
 # Dependencies
 node_modules/
 
-# Environment variables (never commit real secrets)
+# Environment variables & Supabase Edge secrets (never commit real secrets)
 .env
 .env.local
 .env.*.local
-client/.env
-client/.env.local
-server/.env
-server/.env.local
+supabase/.env
 
-# Build outputs
-dist/
-client/dist/
-server/dist/
-coverage/
+# Netlify CLI local state
+.netlify/
 
 # Logs & OS files
 *.log
 .DS_Store
 Thumbs.db
-
-# Vercel
-.vercel/

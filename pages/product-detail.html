@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Details — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container">
+        <a href="./products.html" class="btn btn-ghost btn-sm" style="margin-bottom:1rem;">← Back to Products</a>
+        <div id="detail-box"></div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { icon } from '../js/components/icons.js';
+      import { initShell } from '../js/components/layout.js';
+      import { renderError, renderLoading } from '../js/components/states.js';
+      import { confirmDialog, showToast } from '../js/components/toast.js';
+      import { addToCart, replaceCartWithProduct } from '../js/services/cartService.js';
+      import { getLanguage, t } from '../js/services/i18n.js';
+      import { getPublicProduct } from '../js/services/productService.js';
+      import { escapeHtml, formatEtb, getLocalizedName } from '../js/utils/formatters.js';
+      import { getFreshnessInfo } from '../js/utils/freshness.js';
+
+      await initShell();
+      const box = document.getElementById('detail-box');
+      const productId = new URLSearchParams(window.location.search).get('id');
+
+      async function load() {
+        if (!productId) {
+          renderError(box, 'No product selected');
+          return;
+        }
+        renderLoading(box);
+        try {
+          const p = await getPublicProduct(productId);
+          const fresh = getFreshnessInfo(p.harvest_date);
+          const catLabel = getLocalizedName(p.category, getLanguage());
+          const farmerLabel = p.farmer?.farm_name || p.farmer?.full_name || 'Chiro Farm';
+
+          box.innerHTML = `
+            <div class="card grid-2" style="align-items:start;">
+              <div class="product-media" style="border-radius:var(--radius-md);">
+                ${p.image_url ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />` : `<span class="text-green">${icon('sprout', 64)}</span>`}
+                ${fresh.label ? `<span class="fresh-pill ${fresh.aged ? 'aged' : ''}">${escapeHtml(fresh.label)}</span>` : ''}
+              </div>
+              <div>
+                ${catLabel ? `<span class="badge badge-green">${escapeHtml(catLabel)}</span>` : ''}
+                <h1 style="margin:0.65rem 0 0.4rem;">${escapeHtml(p.name)}</h1>
+                <div class="product-price" style="font-size:1.6rem;">${formatEtb(p.price)} <span style="font-size:0.9rem;color:#64748b;font-weight:500;">/ ${escapeHtml(p.unit)}</span></div>
+                <p style="margin:0.9rem 0;color:#334155;">${escapeHtml(p.description || 'Freshly harvested local Chiro produce.')}</p>
+                <div class="card" style="background:var(--green-50);border-color:var(--green-100);margin-bottom:1rem;font-size:0.88rem;">
+                  <div><strong>Farmer:</strong> ${escapeHtml(farmerLabel)}</div>
+                  ${p.farmer?.farm_location ? `<div><strong>Location:</strong> ${escapeHtml(p.farmer.farm_location)}</div>` : ''}
+                  <div><strong>Harvest Date:</strong> ${escapeHtml(p.harvest_date)}</div>
+                  <div><strong>Available Stock:</strong> ${p.stock_qty} ${escapeHtml(p.unit)}</div>
+                </div>
+                <div style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
+                  <input id="qty-input" type="number" min="1" max="${p.stock_qty}" value="1" class="form-control" style="width:6rem;text-align:center;" />
+                  <button type="button" id="add-detail-btn" class="btn btn-primary" style="flex:1;">${escapeHtml(t('products.addToCart'))}</button>
+                </div>
+              </div>
+            </div>
+          `;
+
+          document.getElementById('add-detail-btn').addEventListener('click', async () => {
+            const qty = Math.min(p.stock_qty, Math.max(1, Number(document.getElementById('qty-input').value) || 1));
+            const res = addToCart(p, qty);
+            if (res.conflict) {
+              const ok = await confirmDialog({
+                title: 'Single-Farmer Cart',
+                message: t('products.singleFarmerWarn'),
+                confirmLabel: 'Replace Cart',
+              });
+              if (ok) {
+                replaceCartWithProduct(p, qty);
+                showToast(`${p.name} — ${t('products.added')}`);
+              }
+              return;
+            }
+            showToast(`${p.name} — ${t('products.added')}`);
+          });
+        } catch (err) {
+          renderError(box, err.message, load);
+        }
+      }
+
+      load();
+    </script>
+  </body>
+</html>

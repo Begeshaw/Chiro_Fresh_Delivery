@@ -1,15 +1,13 @@
 {
   "name": "chiro-fresh-delivery",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Web-Based Fresh Delivery System for Chiro City, Ethiopia",
+  "type": "module",
+  "description": "Web-Based Fresh Delivery System for Chiro City — HTML5, CSS3, Vanilla JS ES Modules + Supabase + Netlify",
   "scripts": {
-    "install:all": "npm --prefix client install && npm --prefix server install",
-    "dev:client": "npm --prefix client run dev",
-    "dev:server": "npm --prefix server run dev",
-    "test": "npm --prefix server test && npm --prefix client test",
-    "test:server": "npm --prefix server test",
-    "test:client": "npm --prefix client test",
-    "build:client": "npm --prefix client run build"
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "verify": "node tests/verify-vanilla-app.mjs",
+    "test:rls": "node tests/rls-live-check.mjs"
   }
 }

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ethiopian Mobile Money &amp; USSD Payment — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container section" style="max-width:780px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+        <h1 style="margin:0;font-size:1.5rem;">Calculate &amp; Complete Payment</h1>
+        <a href="./orders.html" class="btn btn-outline btn-sm">My Orders</a>
+      </div>
+
+      <div id="pay-container"></div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { getOrderDetail } from '../../js/services/orderService.js';
+      import {
+        completeUssdPayment,
+        initializeChapaPayment,
+      } from '../../js/services/paymentService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      const CHANNELS = {
+        ebirr: {
+          title: 'eBirr USSD Payment',
+          ussd: '*889#',
+          steps: '1. Dial *889# &rarr; 2. Pay Merchant (Chiro Fresh Delivery) &rarr; 3. Enter calculated ETB amount &amp; confirm.',
+        },
+        telebirr: {
+          title: 'Telebirr Mobile Money',
+          ussd: '*127#',
+          steps: '1. Dial *127# (or open Telebirr SuperApp) &rarr; 2. Merchant Pay &rarr; 3. Authorize calculated amount.',
+        },
+        cbe_birr: {
+          title: 'CBE Birr USSD Banking',
+          ussd: '*847#',
+          steps: '1. Dial *847# &rarr; 2. Pay Bill / Merchant &rarr; 3. Confirm CBE Birr transfer.',
+        },
+        chapa: {
+          title: 'Chapa Sandbox Checkout',
+          ussd: 'CHAPA-SANDBOX',
+          steps: 'Supports Telebirr, CBE Birr, Awash Birr, and Bank Cards in test mode.',
+        },
+      };
+
+      await initShell();
+      const profile = await requireRole(['customer']);
+      const params = new URLSearchParams(window.location.search);
+      const orderId = params.get('order_id');
+      let activeMethod = params.get('method') || 'ebirr';
+      if (!CHANNELS[activeMethod]) activeMethod = 'ebirr';
+
+      const box = document.getElementById('pay-container');
+
+      async function load() {
+        if (!orderId) {
+          renderError(box, 'Order ID missing. Please select an order from Cart or My Orders.');
+          return;
+        }
+        renderLoading(box);
+        try {
+          const order = await getOrderDetail(orderId);
+          if (order.payment_status === 'paid') {
+            box.innerHTML = `
+              <div class="card card-green" style="text-align:center;">
+                <span class="badge badge-green">Payment Confirmed</span>
+                <h2 style="margin:0.75rem 0 0.4rem;">Order ${escapeHtml(order.order_number)} Is Paid</h2>
+                <p class="text-muted">Total paid: <strong>${formatEtb(order.total_amount)}</strong> via <strong>${escapeHtml(order.payment_method.toUpperCase())}</strong>.</p>
+                <a href="./order-detail.html?id=${encodeURIComponent(order.id)}" class="btn btn-primary" style="margin-top:0.75rem;">View Order Receipt &amp; 6-Digit Code</a>
+              </div>
+            `;
+            return;
+          }
+
+          if (CHANNELS[order.payment_method] && !params.get('method')) {
+            activeMethod = order.payment_method;
+          }
+          const ch = CHANNELS[activeMethod];
+
+          box.innerHTML = `
+            <div class="grid-2" style="align-items:start;">
+              <div class="card">
+                <h2 style="margin:0 0 0.75rem;font-size:1.1rem;">Calculated Order Bill</h2>
+                <p class="text-muted" style="margin:0 0 0.75rem;font-size:0.85rem;">Order <strong>${escapeHtml(order.order_number)}</strong> &bull; ${escapeHtml(order.delivery_address)}</p>
+                <div style="border-top:1px solid var(--border-light);padding-top:0.65rem;font-size:0.88rem;display:grid;gap:0.4rem;">
+                  ${(order.items || []).map((it) => `
+                    <div style="display:flex;justify-content:space-between;">
+                      <span>${escapeHtml(it.product_name)} &times; ${it.quantity}</span>
+                      <span>${formatEtb(it.line_total)}</span>
+                    </div>
+                  `).join('')}
+                  <div style="display:flex;justify-content:space-between;border-top:1px dashed var(--border);padding-top:0.45rem;">
+                    <span>Items Subtotal</span>
+                    <strong>${formatEtb(order.subtotal)}</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;">
+                    <span>Delivery Fee</span>
+                    <strong>${formatEtb(order.delivery_fee)}</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:1.15rem;border-top:1px solid var(--border);padding-top:0.5rem;">
+                    <strong>Total Amount</strong>
+                    <strong class="text-green">${formatEtb(order.total_amount)}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card-green">
+                <h2 style="margin:0 0 0.75rem;font-size:1.1rem;">Select Payment Gateway</h2>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;">
+                  ${Object.entries(CHANNELS).map(([key, val]) => `
+                    <button type="button" class="btn btn-sm ch-btn ${key === activeMethod ? 'btn-primary' : 'btn-outline'}" data-ch="${key}">
+                      ${escapeHtml(key === 'ebirr' ? 'eBirr (*889#)' : key === 'telebirr' ? 'Telebirr (*127#)' : key === 'cbe_birr' ? 'CBE Birr (*847#)' : 'Chapa')}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div style="background:#0f172a;color:#ecfdf5;border-radius:var(--radius-sm);padding:0.9rem 1rem;font-family:monospace;font-size:0.86rem;margin-bottom:1rem;">
+                  <div style="color:#4ade80;font-weight:700;margin-bottom:0.3rem;">USSD / Gateway: ${escapeHtml(ch.ussd)}</div>
+                  <div>Merchant: Chiro Fresh Delivery</div>
+                  <div>Order Ref: ${escapeHtml(order.order_number)}</div>
+                  <div>Payable Amount: <strong>${formatEtb(order.total_amount)}</strong></div>
+                  <div style="margin-top:0.4rem;color:#cbd5e1;font-family:system-ui,sans-serif;font-size:0.78rem;">${ch.steps}</div>
+                </div>
+
+                <form id="ussd-form">
+                  <div class="form-group">
+                    <label class="form-label" for="u-phone">Mobile Number (Ethio Telecom / Safaricom)</label>
+                    <input id="u-phone" type="tel" class="form-control" value="${escapeHtml(order.customer_phone || profile.phone || '')}" required minlength="9" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="u-pin">Sandbox Confirmation PIN (4 digits, demo e.g. 1234)</label>
+                    <input id="u-pin" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" class="form-control" value="1234" required />
+                  </div>
+                  <button type="submit" id="confirm-pay-btn" class="btn btn-accent" style="width:100%;">
+                    Pay ${formatEtb(order.total_amount)} via ${escapeHtml(ch.title)}
+                  </button>
+                </form>
+              </div>
+            </div>
+          `;
+
+          box.querySelectorAll('.ch-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              activeMethod = btn.dataset.ch;
+              load();
+            });
+          });
+
+          document.getElementById('ussd-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payBtn = document.getElementById('confirm-pay-btn');
+            payBtn.disabled = true;
+            payBtn.textContent = `Processing ${ch.ussd}...`;
+            const phone = document.getElementById('u-phone').value.trim();
+
+            try {
+              if (activeMethod === 'chapa') {
+                try {
+                  const chapaRes = await initializeChapaPayment(order.id, phone);
+                  if (chapaRes?.checkout_url) {
+                    window.location.assign(chapaRes.checkout_url);
+                    return;
+                  }
+                } catch {
+                  // Fall back smoothly to local USSD/sandbox confirmation when hosted checkout is not active
+                }
+              }
+
+              await completeUssdPayment(order.id, activeMethod, phone, ch.ussd);
+              showToast(`Payment confirmed via ${ch.title} (${ch.ussd})!`);
+              window.location.assign(`./order-detail.html?id=${encodeURIComponent(order.id)}`);
+            } catch (err) {
+              showToast(err.message, 'error');
+              payBtn.disabled = false;
+              payBtn.textContent = `Pay ${formatEtb(order.total_amount)} via ${ch.title}`;
+            }
+          });
+        } catch (err) {
+          renderError(box, err.message, load);
+        }
+      }
+
+      if (profile) load();
+    </script>
+  </body>
+</html>

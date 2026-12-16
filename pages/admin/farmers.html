@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Farmer Verification — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link active" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Farmer Verification Requests</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">Inspect private verification scans via short-lived signed URLs and approve or reject applications.</p>
+          <div id="verif-container"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import {
+        adminListVerifications,
+        adminReviewVerification,
+        getSignedVerificationDocUrl,
+      } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const container = document.getElementById('verif-container');
+
+        const load = async () => {
+          renderLoading(container);
+          try {
+            const rows = await adminListVerifications();
+            if (!rows.length) {
+              renderEmpty(container, 'No verification requests', 'Farmer verification submissions will appear here.');
+              return;
+            }
+            container.innerHTML = `<div style="display:grid;gap:0.95rem;">
+              ${rows.map((v) => `
+                <div class="card">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+                    <div>
+                      <strong>${escapeHtml(v.farmer?.farm_name || v.farmer?.full_name || 'Farmer')}</strong>
+                      <span class="badge ${v.status === 'approved' ? 'badge-green' : v.status === 'rejected' ? 'badge-red' : 'badge-orange'}" style="margin-left:0.4rem;">${escapeHtml(v.status)}</span>
+                      <div class="text-muted" style="font-size:0.84rem;margin-top:0.25rem;">
+                        ID/License: <strong>${escapeHtml(v.national_id_or_license)}</strong> &bull;
+                        Tel: ${escapeHtml(v.farmer?.phone || '—')} &bull;
+                        Submitted: ${formatDate(v.created_at)}
+                      </div>
+                      ${v.notes ? `<p style="margin:0.4rem 0 0;font-size:0.86rem;">${escapeHtml(v.notes)}</p>` : ''}
+                      ${v.rejection_reason ? `<p style="margin:0.35rem 0 0;font-size:0.84rem;color:var(--red-700);">Rejection: ${escapeHtml(v.rejection_reason)}</p>` : ''}
+                    </div>
+                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                      ${v.document_path ? `<button type="button" class="btn btn-outline btn-sm doc-btn" data-path="${escapeHtml(v.document_path)}">View Document</button>` : ''}
+                      ${v.status === 'pending' ? `
+                        <button type="button" class="btn btn-primary btn-sm rev-btn" data-id="${v.id}" data-dec="approved">Approve</button>
+                        <button type="button" class="btn btn-danger btn-sm rev-btn" data-id="${v.id}" data-dec="rejected">Reject</button>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>`;
+
+            container.querySelectorAll('.doc-btn').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                const url = await getSignedVerificationDocUrl(btn.dataset.path);
+                if (!url) {
+                  showToast('Unable to generate signed URL for document.', 'error');
+                  return;
+                }
+                window.open(url, '_blank', 'noopener');
+              });
+            });
+
+            container.querySelectorAll('.rev-btn').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                const dec = btn.dataset.dec;
+                let reason = '';
+                if (dec === 'rejected') {
+                  reason = window.prompt('Enter rejection reason:', 'Unclear farmer ID or expired license');
+                  if (reason === null) return;
+                }
+                btn.disabled = true;
+                try {
+                  await adminReviewVerification(btn.dataset.id, dec, reason);
+                  showToast(`Verification ${dec}.`);
+                  load();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                  btn.disabled = false;
+                }
+              });
+            });
+          } catch (err) {
+            renderError(container, err.message, load);
+          }
+        };
+
+        load();
+      }
+    </script>
+  </body>
+</html>

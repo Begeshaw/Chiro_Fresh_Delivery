@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shopping Cart &amp; Calculate Payment — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container section">
+      <div class="section-header">
+        <div>
+          <h1 class="section-title">Shopping Cart &amp; Checkout</h1>
+          <p class="section-subtitle" id="cart-farmer-subtitle">Review your fresh items, calculate delivery fees, and choose your payment method.</p>
+        </div>
+        <a href="../products.html" class="btn btn-outline btn-sm">Continue Shopping</a>
+      </div>
+
+      <div id="cart-layout" class="grid-2" style="align-items:start;">
+        <div class="card" id="cart-items-box"></div>
+        <div class="card card-green" id="checkout-card">
+          <h2 style="margin:0 0 1rem;font-size:1.15rem;">Calculate &amp; Select Payment Method</h2>
+          <form id="checkout-form">
+            <div class="form-group">
+              <label class="form-label" for="co-kebele">Chiro City Kebele</label>
+              <select id="co-kebele" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="co-address">Delivery Address / Landmark</label>
+              <input id="co-address" class="form-control" required minlength="3" placeholder="e.g. Near Oda Bultum Main Gate" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="co-phone">Customer Phone (for Rider &amp; Mobile Money)</label>
+              <input id="co-phone" type="tel" class="form-control" required minlength="9" placeholder="+2519..." />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="co-pay">Payment Method</label>
+              <select id="co-pay" class="form-control">
+                <option value="ebirr">eBirr (*889# USSD Mobile Money)</option>
+                <option value="telebirr">Telebirr (*127# / Telebirr App)</option>
+                <option value="cbe_birr">CBE Birr (*847# USSD Banking)</option>
+                <option value="chapa">Chapa Sandbox (Bank / Card / Mobile)</option>
+                <option value="wallet">Internal Test Wallet (ETB Balance)</option>
+                <option value="cod">Cash on Delivery (Pay Rider at Door)</option>
+              </select>
+              <div id="pay-method-hint" class="text-muted" style="font-size:0.8rem;margin-top:0.35rem;">
+                After calculating total, you will proceed to the eBirr (*889#) payment gateway.
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="co-notes">Notes (optional)</label>
+              <input id="co-notes" class="form-control" placeholder="e.g. Call upon arrival" />
+            </div>
+
+            <div style="background:#fff;border:1px solid var(--green-100);border-radius:var(--radius-sm);padding:0.85rem;margin-bottom:1rem;font-size:0.92rem;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;"><span>Produce Subtotal</span><strong id="sum-sub">0.00 ETB</strong></div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;"><span>Chiro Kebele Delivery Fee</span><strong id="sum-fee">0.00 ETB</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:1.1rem;border-top:1px solid var(--border-light);padding-top:0.45rem;margin-top:0.35rem;">
+                <strong>Calculated Total</strong>
+                <strong class="text-green" id="sum-total">0.00 ETB</strong>
+              </div>
+            </div>
+
+            <button type="submit" id="place-order-btn" class="btn btn-accent" style="width:100%;">Calculate &amp; Pay 0.00 ETB</button>
+          </form>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import {
+        clearCart,
+        getCartSubtotal,
+        getLocalCart,
+        removeFromCart,
+        updateCartQuantity,
+      } from '../../js/services/cartService.js';
+      import { placeOrder } from '../../js/services/orderService.js';
+      import { listActiveKebeles } from '../../js/services/productService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      const PAY_HINTS = {
+        ebirr: 'Proceed to eBirr (*889#) USSD payment confirmation with your calculated ETB total.',
+        telebirr: 'Proceed to Telebirr (*127#) mobile money prompt with your calculated ETB total.',
+        cbe_birr: 'Proceed to CBE Birr (*847#) USSD payment screen with your calculated ETB total.',
+        chapa: 'Proceed to Chapa Sandbox Checkout (Telebirr / CBE Birr / Cards).',
+        wallet: 'Pays instantly from your internal Test Wallet ETB balance.',
+        cod: 'Confirm order now and pay cash directly to the Chiro delivery rider.',
+      };
+
+      const profile = await initShell();
+      const itemsBox = document.getElementById('cart-items-box');
+      const checkoutCard = document.getElementById('checkout-card');
+      const kebeleSelect = document.getElementById('co-kebele');
+      const phoneInput = document.getElementById('co-phone');
+      const paySelect = document.getElementById('co-pay');
+      const payHint = document.getElementById('pay-method-hint');
+      const placeBtn = document.getElementById('place-order-btn');
+      const idempotencyKey = crypto.randomUUID();
+      let kebeles = [];
+
+      if (profile?.phone) phoneInput.value = profile.phone;
+
+      function updateSummary() {
+        const sub = getCartSubtotal();
+        const k = kebeles.find((x) => x.id === kebeleSelect.value);
+        const fee = Number(k?.delivery_fee || 0);
+        const total = sub + fee;
+        document.getElementById('sum-sub').textContent = formatEtb(sub);
+        document.getElementById('sum-fee').textContent = formatEtb(fee);
+        document.getElementById('sum-total').textContent = formatEtb(total);
+        const method = paySelect.value;
+        payHint.textContent = PAY_HINTS[method] || '';
+        placeBtn.textContent = method === 'cod'
+          ? `Place COD Order (${formatEtb(total)})`
+          : `Calculate & Pay ${formatEtb(total)}`;
+      }
+
+      function renderCart() {
+        const cart = getLocalCart();
+        document.getElementById('cart-farmer-subtitle').textContent = cart.farmerName
+          ? `Ordering from: ${cart.farmerName}`
+          : 'Your cart is currently empty.';
+
+        if (!cart.items.length) {
+          renderEmpty(itemsBox, 'Your cart is empty', 'Add fresh produce from a Chiro farmer.');
+          checkoutCard.classList.add('hidden');
+          return;
+        }
+        checkoutCard.classList.remove('hidden');
+
+        itemsBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+            <h2 style="margin:0;font-size:1.1rem;">Items (${cart.items.length})</h2>
+            <button type="button" class="btn btn-danger btn-sm" id="clear-cart-btn">Clear Cart</button>
+          </div>
+          ${cart.items
+            .map(
+              (item) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;padding:0.75rem 0;border-bottom:1px solid var(--border-light);flex-wrap:wrap;">
+              <div>
+                <strong>${escapeHtml(item.name)}</strong>
+                <div class="text-muted" style="font-size:0.8rem;">
+                  ${formatEtb(item.price)} / ${escapeHtml(item.unit)} &times; ${item.quantity} =
+                  <strong class="text-green">${formatEtb(Number(item.price) * Number(item.quantity))}</strong>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.4rem;">
+                <button type="button" class="btn btn-outline btn-sm btn-inline" data-dec="${item.productId}">-</button>
+                <strong style="min-width:1.75rem;text-align:center;">${item.quantity}</strong>
+                <button type="button" class="btn btn-outline btn-sm btn-inline" data-inc="${item.productId}">+</button>
+                <button type="button" class="btn btn-danger btn-sm btn-inline" data-rem="${item.productId}">&times;</button>
+              </div>
+            </div>
+          `
+            )
+            .join('')}
+        `;
+
+        document.getElementById('clear-cart-btn').addEventListener('click', () => { clearCart(); renderCart(); });
+        itemsBox.querySelectorAll('[data-dec]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-dec');
+            const cur = getLocalCart().items.find((i) => i.productId === id);
+            updateCartQuantity(id, (cur?.quantity || 1) - 1);
+            renderCart();
+          })
+        );
+        itemsBox.querySelectorAll('[data-inc]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-inc');
+            const cur = getLocalCart().items.find((i) => i.productId === id);
+            updateCartQuantity(id, (cur?.quantity || 0) + 1);
+            renderCart();
+          })
+        );
+        itemsBox.querySelectorAll('[data-rem]').forEach((b) =>
+          b.addEventListener('click', () => {
+            removeFromCart(b.getAttribute('data-rem'));
+            renderCart();
+          })
+        );
+
+        updateSummary();
+      }
+
+      listActiveKebeles().then((rows) => {
+        kebeles = rows;
+        kebeleSelect.innerHTML = rows
+          .map((k) => `<option value="${k.id}" ${k.id === profile?.kebele_id ? 'selected' : ''}>${escapeHtml(k.name)} (${formatEtb(k.delivery_fee)})</option>`)
+          .join('');
+        updateSummary();
+      });
+
+      kebeleSelect.addEventListener('change', updateSummary);
+      paySelect.addEventListener('change', updateSummary);
+
+      document.getElementById('checkout-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!profile) {
+          showToast('Please log in as a customer to complete checkout.', 'warning');
+          window.location.assign('../login.html');
+          return;
+        }
+        if (profile.role !== 'customer') {
+          showToast('Only customer accounts can place orders.', 'error');
+          return;
+        }
+        placeBtn.disabled = true;
+        placeBtn.textContent = 'Calculating & creating order...';
+        try {
+          const cart = getLocalCart();
+          const method = paySelect.value;
+          const res = await placeOrder({
+            kebele_id: kebeleSelect.value,
+            delivery_address: document.getElementById('co-address').value.trim(),
+            customer_phone: phoneInput.value.trim(),
+            payment_method: method,
+            idempotency_key: idempotencyKey,
+            notes: document.getElementById('co-notes').value.trim() || null,
+            items: cart.items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
+          });
+          clearCart();
+          if (['ebirr', 'telebirr', 'cbe_birr', 'chapa'].includes(method)) {
+            window.location.assign(`./pay.html?order_id=${encodeURIComponent(res.order.id)}&method=${encodeURIComponent(method)}`);
+          } else {
+            showToast(method === 'wallet' ? 'Order placed & paid from Test Wallet!' : 'Cash on Delivery order placed!');
+            window.location.assign(`./order-detail.html?id=${encodeURIComponent(res.order.id)}`);
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+          placeBtn.disabled = false;
+          updateSummary();
+        }
+      });
+
+      renderCart();
+    </script>
+  </body>
+</html>

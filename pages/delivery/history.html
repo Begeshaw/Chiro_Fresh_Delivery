@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Delivery History — Delivery Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Availability</a>
+            <a class="dash-link" href="./assignments.html">Active Assignments</a>
+            <a class="dash-link active" href="./history.html">Delivery History</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Delivery History &amp; Earnings</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">All completed and failed Chiro City delivery records.</p>
+          <div id="history-container"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { listDriverDeliveries } from '../../js/services/deliveryService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['delivery']);
+      if (profile) {
+        const container = document.getElementById('history-container');
+        renderLoading(container);
+        try {
+          const { deliveries } = await listDriverDeliveries(profile.id);
+          const past = deliveries.filter((d) => ['delivered', 'failed'].includes(d.status));
+          if (!past.length) {
+            renderEmpty(container, 'No past deliveries yet', 'Completed deliveries and earnings will appear here.');
+          } else {
+            container.innerHTML = `<div class="card"><div class="table-wrap"><table class="table">
+              <thead><tr><th>Order</th><th>Kebele</th><th>Status</th><th>Earning</th><th>Date</th><th>Notes</th></tr></thead>
+              <tbody>
+                ${past.map((d) => `
+                  <tr>
+                    <td><strong>${escapeHtml(d.order?.order_number || '—')}</strong></td>
+                    <td>${escapeHtml(d.order?.kebele?.name || '—')}</td>
+                    <td><span class="badge ${d.status === 'delivered' ? 'badge-green' : 'badge-red'}">${escapeHtml(d.status)}</span></td>
+                    <td>${d.status === 'delivered' ? formatEtb(d.driver_earning) : '0.00 ETB'}</td>
+                    <td>${formatDate(d.delivered_at || d.assigned_at)}</td>
+                    <td>${escapeHtml(d.failure_reason || 'Completed')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div></div>`;
+          }
+        } catch (err) {
+          renderError(container, err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

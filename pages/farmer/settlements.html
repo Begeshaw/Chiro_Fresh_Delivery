@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sales &amp; Settlements — Farmer Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Farm Profile</a>
+            <a class="dash-link" href="./products.html">My Products</a>
+            <a class="dash-link" href="./orders.html">Incoming Orders</a>
+            <a class="dash-link" href="./verification.html">Farm Verification</a>
+            <a class="dash-link active" href="./settlements.html">Sales &amp; Settlements</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Sales &amp; Settlements</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">Track delivered harvest revenue and payouts marked by administrators.</p>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Delivered Orders</div><div class="kpi-value" id="s-count">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Gross Delivered Sales</div><div class="kpi-value text-green" id="s-gross">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Paid Settlements</div><div class="kpi-value text-orange" id="s-paid">—</div></div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin:0 0 0.85rem;font-size:1.1rem;">Settlement Batches</h2>
+            <div id="settlements-container"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { farmerGetSettlementsSummary } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['farmer']);
+      if (profile) {
+        const container = document.getElementById('settlements-container');
+        renderLoading(container);
+        try {
+          const { summary, settlements } = await farmerGetSettlementsSummary(profile.id);
+          document.getElementById('s-count').textContent = String(summary.deliveredOrdersCount);
+          document.getElementById('s-gross').textContent = formatEtb(summary.totalGrossSales);
+          document.getElementById('s-paid').textContent = formatEtb(summary.totalSettled);
+
+          if (!settlements.length) {
+            renderEmpty(container, 'No settlements recorded yet', 'Administrator settlement payouts will appear here once generated.');
+          } else {
+            container.innerHTML = `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Period</th><th>Gross</th><th>Platform Fee</th><th>Net Payout</th><th>Status</th><th>Reference</th></tr></thead>
+              <tbody>
+                ${settlements.map((s) => `
+                  <tr>
+                    <td>${formatDate(s.period_start)} to ${formatDate(s.period_end)}</td>
+                    <td>${formatEtb(s.gross_amount)}</td>
+                    <td>${formatEtb(s.platform_fee)}</td>
+                    <td><strong>${formatEtb(s.net_amount)}</strong></td>
+                    <td><span class="badge ${s.status === 'paid' ? 'badge-green' : 'badge-orange'}">${escapeHtml(s.status)}</span></td>
+                    <td>${escapeHtml(s.reference_note || '—')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div>`;
+          }
+        } catch (err) {
+          renderError(container, err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

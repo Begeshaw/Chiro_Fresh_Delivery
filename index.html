@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chiro Fresh Delivery — Fresh Produce in Chiro City</title>
+    <link rel="stylesheet" href="./css/global.css" />
+    <link rel="stylesheet" href="./css/components.css" />
+    <link rel="stylesheet" href="./css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+
+    <main>
+      <section class="section">
+        <div class="container">
+          <div class="hero">
+            <div>
+              <span class="hero-badge" data-i18n="home.badge">Chiro City Agricultural Fresh Delivery</span>
+              <h1 data-i18n="home.heroTitle">Farm-Fresh Produce Delivered Across Chiro City.</h1>
+              <p data-i18n="home.heroDesc">
+                Connect directly with verified Chiro farmers. Order fresh vegetables, fruits, herbs, and dairy, pay with Chapa (Telebirr / CBE Birr), Test Wallet, or Cash on Delivery, and track every step.
+              </p>
+              <div class="hero-cta">
+                <a href="./pages/products.html" class="btn btn-primary" data-i18n="home.shopNow">Shop Now</a>
+                <a href="./pages/market-board.html" class="btn btn-accent" data-i18n="nav.marketBoard">Market Prices</a>
+                <a href="./pages/register.html" class="btn btn-outline" data-i18n="nav.register">Register</a>
+              </div>
+            </div>
+            <div class="hero-img-wrap">
+              <img src="./assets/images/hero-produce.jpg" alt="Fresh Ethiopian agricultural produce from Chiro City" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" style="padding-top:0.5rem;">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" data-i18n="home.categoriesTitle">Fresh Produce Categories</h2>
+              <p class="section-subtitle">Select a category to filter harvests across Chiro City.</p>
+            </div>
+          </div>
+          <div id="home-categories" class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));"></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" data-i18n="home.featuredTitle">Featured Farm Harvests</h2>
+              <p class="section-subtitle">Fresh from verified Chiro farms, updated live from Supabase.</p>
+            </div>
+            <a href="./pages/products.html" class="btn btn-outline btn-sm" data-i18n="home.exploreProducts">Explore Products</a>
+          </div>
+          <div id="home-products"></div>
+        </div>
+      </section>
+
+      <section class="section" style="background:#fff;border-top:1px solid var(--border-light);border-bottom:1px solid var(--border-light);">
+        <div class="container">
+          <h2 class="section-title" style="margin-bottom:1.25rem;" data-i18n="home.howItWorksTitle">How It Works</h2>
+          <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+            <div class="card card-green"><span class="badge badge-green">1</span><h3 style="margin:0.6rem 0 0.3rem;font-size:1rem;">Browse Produce</h3><p class="text-muted" style="font-size:0.86rem;margin:0;">Search fresh harvests by category, freshness date, and farmer.</p></div>
+            <div class="card card-green"><span class="badge badge-green">2</span><h3 style="margin:0.6rem 0 0.3rem;font-size:1rem;">Add to Cart</h3><p class="text-muted" style="font-size:0.86rem;margin:0;">Order directly from a farmer with transparent ETB pricing.</p></div>
+            <div class="card card-green"><span class="badge badge-green">3</span><h3 style="margin:0.6rem 0 0.3rem;font-size:1rem;">Choose Kebele & Pay</h3><p class="text-muted" style="font-size:0.86rem;margin:0;">Pick your Chiro City kebele and pay via Chapa, Wallet, or Cash on Delivery.</p></div>
+            <div class="card card-green"><span class="badge badge-green">4</span><h3 style="margin:0.6rem 0 0.3rem;font-size:1rem;">Verify & Receive</h3><p class="text-muted" style="font-size:0.86rem;margin:0;">Track live status and share your 6-digit code with the delivery rider.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2 class="section-title" style="margin-bottom:1.25rem;" data-i18n="home.whyChooseTitle">Why Choose Chiro Fresh Delivery</h2>
+          <div class="grid-2">
+            <div class="card"><strong>Fresh Harvest Dates</strong><p class="text-muted" style="margin:0.35rem 0 0;font-size:0.88rem;">Every product displays its harvest date so you know how fresh it is.</p></div>
+            <div class="card"><strong>Direct Farmer Connection</strong><p class="text-muted" style="margin:0.35rem 0 0;font-size:0.88rem;">Local farmers list stock directly and receive tracked settlements.</p></div>
+            <div class="card"><strong>Organized Kebele Delivery</strong><p class="text-muted" style="margin:0.35rem 0 0;font-size:0.88rem;">Clear delivery fees per Chiro City kebele and 6-digit handoff codes.</p></div>
+            <div class="card"><strong>Secure & Multilingual</strong><p class="text-muted" style="margin:0.35rem 0 0;font-size:0.88rem;">Row Level Security, Edge Function checks, and English, Afaan Oromo, and Amharic support.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" style="padding-top:0;">
+        <div class="container">
+          <h2 class="section-title" style="margin-bottom:1.25rem;" data-i18n="home.feedbackTitle">What Customers Say</h2>
+          <div id="home-feedback"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

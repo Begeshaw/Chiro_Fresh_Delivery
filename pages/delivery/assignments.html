@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Active Assignments — Delivery Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Availability</a>
+            <a class="dash-link active" href="./assignments.html">Active Assignments</a>
+            <a class="dash-link" href="./history.html">Delivery History</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Active Delivery Assignments</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">
+            Confirm harvest pickup, update out-for-delivery status, and enter the customer's 6-digit handoff code to complete delivery.
+          </p>
+          <div id="assignments-container"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { confirmDialog, showToast } from '../../js/components/toast.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import {
+        driverCompleteDelivery,
+        driverConfirmPickup,
+        driverFailDelivery,
+        driverMarkOutForDelivery,
+        listDriverDeliveries,
+      } from '../../js/services/deliveryService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['delivery']);
+      if (profile) {
+        const container = document.getElementById('assignments-container');
+
+        const load = async () => {
+          renderLoading(container);
+          try {
+            const { deliveries } = await listDriverDeliveries(profile.id);
+            const active = deliveries.filter((d) => ['assigned', 'picked_up'].includes(d.status));
+            if (!active.length) {
+              renderEmpty(container, 'No active assignments', 'When an administrator assigns a ready order to you, it will appear here.');
+              return;
+            }
+
+            container.innerHTML = `<div style="display:grid;gap:1rem;">
+              ${active.map((d) => {
+                const o = d.order || {};
+                const st = o.status || d.status;
+                return `
+                  <div class="card card-green">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+                      <div>
+                        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                          <strong style="font-size:1.05rem;">${escapeHtml(o.order_number || d.order_id)}</strong>
+                          <span class="badge badge-orange">${escapeHtml(st)}</span>
+                          <span class="badge badge-gray">${escapeHtml((o.payment_method || '').toUpperCase())} (${escapeHtml(o.payment_status || '')})</span>
+                        </div>
+                        <div style="margin-top:0.4rem;font-size:0.9rem;">
+                          <strong>Kebele:</strong> ${escapeHtml(o.kebele?.name || 'Chiro')} &bull;
+                          <strong>Address:</strong> ${escapeHtml(o.delivery_address || '—')}
+                        </div>
+                        <div class="text-muted" style="font-size:0.84rem;margin-top:0.2rem;">
+                          Customer Phone: <a href="tel:${escapeHtml(o.customer_phone || '')}" class="text-green" style="font-weight:700;">${escapeHtml(o.customer_phone || '—')}</a>
+                        </div>
+                      </div>
+                      <div style="text-align:right;">
+                        <div style="font-weight:800;color:var(--green-800);">Order Total: ${formatEtb(o.total_amount)}</div>
+                        <div class="text-muted" style="font-size:0.8rem;">Rider Earning: ${formatEtb(d.driver_earning)}</div>
+                      </div>
+                    </div>
+
+                    ${o.payment_method === 'cod' && o.payment_status === 'unpaid' ? `
+                      <div style="margin-top:0.75rem;padding:0.55rem 0.75rem;background:var(--orange-50);border:1px solid #fed7aa;border-radius:8px;font-size:0.85rem;color:#9a3412;">
+                        <strong>Cash on Delivery:</strong> Collect <strong>${formatEtb(o.total_amount)}</strong> from the customer upon handoff.
+                      </div>
+                    ` : ''}
+
+                    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;margin-top:0.9rem;">
+                      ${d.status === 'assigned' ? `
+                        <button type="button" class="btn btn-primary btn-sm act-pickup" data-order="${d.order_id}">Confirm Pickup</button>
+                      ` : ''}
+                      ${d.status === 'picked_up' && st === 'picked_up' ? `
+                        <button type="button" class="btn btn-accent btn-sm act-out" data-order="${d.order_id}">Mark Out for Delivery</button>
+                      ` : ''}
+                      ${d.status === 'picked_up' ? `
+                        <form class="complete-form" data-order="${d.order_id}" style="display:flex;gap:0.45rem;align-items:center;">
+                          <input type="text" maxlength="6" pattern="\\d{6}" class="form-control code-input" placeholder="6-digit code" required style="width:130px;padding:0.4rem 0.6rem;" />
+                          <button type="submit" class="btn btn-primary btn-sm">Complete Delivery</button>
+                        </form>
+                      ` : ''}
+                      <button type="button" class="btn btn-danger btn-sm act-fail" data-order="${d.order_id}">Report Failure</button>
+                      <a href="../customer/order-detail.html?id=${encodeURIComponent(d.order_id)}" class="btn btn-outline btn-sm">Order Summary</a>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`;
+
+            container.querySelectorAll('.act-pickup').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                try {
+                  await driverConfirmPickup(btn.dataset.order);
+                  showToast('Pickup confirmed.');
+                  load();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                  btn.disabled = false;
+                }
+              });
+            });
+
+            container.querySelectorAll('.act-out').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                try {
+                  await driverMarkOutForDelivery(btn.dataset.order);
+                  showToast('Customer notified: Out for delivery.');
+                  load();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                  btn.disabled = false;
+                }
+              });
+            });
+
+            container.querySelectorAll('.complete-form').forEach((form) => {
+              form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const code = form.querySelector('.code-input').value.trim();
+                const btn = form.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                try {
+                  await driverCompleteDelivery(form.dataset.order, code);
+                  showToast('Delivery completed successfully!');
+                  load();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                  btn.disabled = false;
+                }
+              });
+            });
+
+            container.querySelectorAll('.act-fail').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                const ok = await confirmDialog({
+                  title: 'Report delivery failure?',
+                  message: 'Stock will be restored and prepaid funds refunded if delivery cannot be completed.',
+                  confirmLabel: 'Report Failure',
+                });
+                if (!ok) return;
+                const reason = window.prompt('Enter delivery failure reason (min 3 characters):', 'Customer unreachable at phone/address');
+                if (!reason || reason.trim().length < 3) {
+                  showToast('Failure reason is required.', 'warning');
+                  return;
+                }
+                try {
+                  await driverFailDelivery(btn.dataset.order, reason.trim());
+                  showToast('Delivery marked failed.', 'warning');
+                  load();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                }
+              });
+            });
+          } catch (err) {
+            renderError(container, err.message, load);
+          }
+        };
+
+        load();
+      }
+    </script>
+  </body>
+</html>

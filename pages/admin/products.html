@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Products &amp; Categories — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link active" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Products &amp; Produce Categories</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">Monitor marketplace listings, moderate active status, and manage multilingual categories.</p>
+
+          <div class="grid-2" style="margin-bottom:1.25rem;">
+            <div class="card card-green">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Add Produce Category</h2>
+              <form id="cat-form">
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="c-en">Name (English)</label><input id="c-en" class="form-control" required /></div>
+                  <div class="form-group"><label class="form-label" for="c-slug">Slug</label><input id="c-slug" class="form-control" required placeholder="root-crops" /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="form-group"><label class="form-label" for="c-om">Name (Afaan Oromo)</label><input id="c-om" class="form-control" /></div>
+                  <div class="form-group"><label class="form-label" for="c-am">Name (Amharic)</label><input id="c-am" class="form-control" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Add Category</button>
+              </form>
+            </div>
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Active Categories</h2>
+              <div id="cats-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">All Farmer Listings</h2>
+            <div id="prods-container"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import {
+        adminCreateCategory,
+        adminListAllProducts,
+        adminListCategories,
+        adminToggleProductActive,
+      } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const catsEl = document.getElementById('cats-list');
+        const prodsEl = document.getElementById('prods-container');
+
+        const loadCats = async () => {
+          const rows = await adminListCategories();
+          catsEl.innerHTML = rows.map((c) => `
+            <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid var(--gray-100);font-size:0.88rem;">
+              <span><strong>${escapeHtml(c.name)}</strong> (${escapeHtml(c.slug)})</span>
+              <span class="badge ${c.is_active ? 'badge-green' : 'badge-gray'}">${c.is_active ? 'Active' : 'Inactive'}</span>
+            </div>
+          `).join('');
+        };
+
+        const loadProds = async () => {
+          renderLoading(prodsEl);
+          try {
+            const rows = await adminListAllProducts();
+            if (!rows.length) {
+              renderEmpty(prodsEl, 'No products yet', 'Farmer listings will appear here.');
+              return;
+            }
+            prodsEl.innerHTML = `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Product</th><th>Farmer</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                ${rows.map((p) => `
+                  <tr>
+                    <td><strong>${escapeHtml(p.name)}</strong></td>
+                    <td>${escapeHtml(p.farmer?.farm_name || p.farmer?.full_name || '—')}</td>
+                    <td>${escapeHtml(p.category?.name || '—')}</td>
+                    <td>${formatEtb(p.price)} / ${escapeHtml(p.unit)}</td>
+                    <td>${p.stock_qty}</td>
+                    <td><span class="badge ${p.is_active ? 'badge-green' : 'badge-gray'}">${p.is_active ? 'Active' : 'Disabled'}</span></td>
+                    <td>
+                      <button type="button" class="btn btn-outline btn-sm tog-prod" data-id="${p.id}" data-next="${!p.is_active}">
+                        ${p.is_active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div>`;
+
+            prodsEl.querySelectorAll('.tog-prod').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                try {
+                  await adminToggleProductActive(btn.dataset.id, btn.dataset.next === 'true');
+                  showToast('Product visibility updated.');
+                  loadProds();
+                } catch (err) {
+                  showToast(err.message, 'error');
+                }
+              });
+            });
+          } catch (err) {
+            renderError(prodsEl, err.message, loadProds);
+          }
+        };
+
+        document.getElementById('cat-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await adminCreateCategory({
+              name: document.getElementById('c-en').value.trim(),
+              slug: document.getElementById('c-slug').value.trim().toLowerCase(),
+              name_om: document.getElementById('c-om').value.trim() || null,
+              name_am: document.getElementById('c-am').value.trim() || null,
+              is_active: true,
+            });
+            showToast('Category added.');
+            document.getElementById('cat-form').reset();
+            loadCats();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        loadCats().catch(() => {});
+        loadProds();
+      }
+    </script>
+  </body>
+</html>

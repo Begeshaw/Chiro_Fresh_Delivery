@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All Orders — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link active" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;">All Orders</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Search and monitor platform orders across Chiro City.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <input id="o-search" class="form-control" style="max-width:220px;" placeholder="Search order #, customer..." />
+              <select id="o-status" class="form-control" style="max-width:190px;">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="preparing">Preparing</option>
+                <option value="assigned">Assigned</option>
+                <option value="picked_up">Picked Up</option>
+                <option value="out_for_delivery">Out for Delivery</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card"><div id="orders-container"></div></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { adminListAllOrders } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const container = document.getElementById('orders-container');
+        const searchEl = document.getElementById('o-search');
+        const statusEl = document.getElementById('o-status');
+        let orders = [];
+
+        const render = () => {
+          const q = searchEl.value.trim().toLowerCase();
+          const filtered = orders.filter((o) => {
+            if (!q) return true;
+            return (
+              (o.order_number || '').toLowerCase().includes(q) ||
+              (o.customer?.full_name || '').toLowerCase().includes(q) ||
+              (o.farmer?.farm_name || o.farmer?.full_name || '').toLowerCase().includes(q)
+            );
+          });
+
+          if (!filtered.length) {
+            renderEmpty(container, 'No orders found', 'Try adjusting the order status filter or search query.');
+            return;
+          }
+
+          container.innerHTML = `<div class="table-wrap"><table class="table">
+            <thead><tr><th>Order #</th><th>Customer</th><th>Farmer</th><th>Kebele</th><th>Status</th><th>Payment</th><th>Total</th><th>Date</th><th></th></tr></thead>
+            <tbody>
+              ${filtered.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.order_number)}</strong></td>
+                  <td>${escapeHtml(o.customer?.full_name || '—')}</td>
+                  <td>${escapeHtml(o.farmer?.farm_name || o.farmer?.full_name || '—')}</td>
+                  <td>${escapeHtml(o.kebele?.name || '—')}</td>
+                  <td><span class="badge ${o.status === 'delivered' ? 'badge-green' : o.status === 'cancelled' ? 'badge-red' : 'badge-orange'}">${escapeHtml(o.status)}</span></td>
+                  <td>${escapeHtml(o.payment_method.toUpperCase())} / ${escapeHtml(o.payment_status)}</td>
+                  <td><strong>${formatEtb(o.total_amount)}</strong></td>
+                  <td>${formatDate(o.created_at)}</td>
+                  <td><a href="../customer/order-detail.html?id=${encodeURIComponent(o.id)}" class="btn btn-outline btn-sm">Inspect</a></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>`;
+        };
+
+        const load = async () => {
+          renderLoading(container);
+          try {
+            orders = await adminListAllOrders(statusEl.value);
+            render();
+          } catch (err) {
+            renderError(container, err.message, load);
+          }
+        };
+
+        searchEl.addEventListener('input', render);
+        statusEl.addEventListener('change', load);
+        load();
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Farmer Dashboard — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link active" href="./dashboard.html">Overview &amp; Farm Profile</a>
+            <a class="dash-link" href="./products.html">My Products</a>
+            <a class="dash-link" href="./orders.html">Incoming Orders</a>
+            <a class="dash-link" href="./verification.html">Farm Verification</a>
+            <a class="dash-link" href="./settlements.html">Sales &amp; Settlements</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;margin-bottom:1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;" id="welcome-farm">Farmer Dashboard</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Manage your harvest listings, track orders, and review your sales.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;">
+              <a href="./products.html" class="btn btn-primary btn-sm">+ Manage Products</a>
+              <a href="./orders.html" class="btn btn-outline btn-sm">View Orders</a>
+            </div>
+          </div>
+
+          <div id="low-stock-alert" class="card hidden" style="margin-bottom:1.1rem;background:var(--orange-50);border-color:#fed7aa;">
+            <strong style="color:var(--orange-700);">Low Stock Notice:</strong>
+            <span id="low-stock-text" style="font-size:0.88rem;color:#7c2d12;"></span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Total Products</div><div class="kpi-value" id="kpi-total-prod">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active Products</div><div class="kpi-value text-green" id="kpi-active-prod">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Pending Orders</div><div class="kpi-value text-orange" id="kpi-pending-ord">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Completed Orders</div><div class="kpi-value" id="kpi-done-ord">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Delivered Sales</div><div class="kpi-value text-green" id="kpi-sales">—</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:1.25rem;">
+            <div class="card card-green">
+              <h2 style="margin:0 0 1rem;font-size:1.1rem;">Farm Profile</h2>
+              <form id="farm-profile-form">
+                <div class="form-group">
+                  <label class="form-label" for="fp-name">Full Name</label>
+                  <input id="fp-name" class="form-control" required minlength="2" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="fp-phone">Phone Number</label>
+                  <input id="fp-phone" class="form-control" required minlength="9" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="fp-farm">Farm / Cooperative Name</label>
+                  <input id="fp-farm" class="form-control" required minlength="2" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="fp-loc">Farm Location</label>
+                  <input id="fp-loc" class="form-control" placeholder="e.g. Chiro Outskirts, West Hararghe" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="fp-kebele">Kebele</label>
+                  <select id="fp-kebele" class="form-control"><option value="">Select kebele</option></select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Farm Profile</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+                <h2 style="margin:0;font-size:1.1rem;">Sales Statistics (ETB)</h2>
+                <a href="./settlements.html" class="text-green" style="font-size:0.84rem;font-weight:700;">Settlements</a>
+              </div>
+              <div style="position:relative;height:240px;">
+                <canvas id="farmer-sales-chart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+              <h2 style="margin:0;font-size:1.1rem;">Recent Incoming Orders</h2>
+              <a href="./orders.html" class="text-green" style="font-size:0.84rem;font-weight:700;">Manage all</a>
+            </div>
+            <div id="recent-orders"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { requireRole, updateOwnProfile } from '../../js/services/authService.js';
+      import { listFarmerOrders } from '../../js/services/orderService.js';
+      import { listActiveKebeles, listFarmerProducts } from '../../js/services/productService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['farmer']);
+      if (profile) {
+        document.getElementById('welcome-farm').textContent = profile.farm_name || `Welcome, ${profile.full_name}`;
+        document.getElementById('fp-name').value = profile.full_name || '';
+        document.getElementById('fp-phone').value = profile.phone || '';
+        document.getElementById('fp-farm').value = profile.farm_name || '';
+        document.getElementById('fp-loc').value = profile.farm_location || '';
+
+        const kebeleSelect = document.getElementById('fp-kebele');
+        listActiveKebeles().then((rows) => {
+          rows.forEach((k) => {
+            const opt = document.createElement('option');
+            opt.value = k.id;
+            opt.textContent = k.name;
+            if (k.id === profile.kebele_id) opt.selected = true;
+            kebeleSelect.appendChild(opt);
+          });
+        }).catch(() => {});
+
+        document.getElementById('farm-profile-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await updateOwnProfile({
+              full_name: document.getElementById('fp-name').value.trim(),
+              phone: document.getElementById('fp-phone').value.trim(),
+              farm_name: document.getElementById('fp-farm').value.trim(),
+              farm_location: document.getElementById('fp-loc').value.trim(),
+              kebele_id: document.getElementById('fp-kebele').value || null,
+            });
+            showToast('Farm profile saved.');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+
+        const recentEl = document.getElementById('recent-orders');
+        renderLoading(recentEl);
+
+        try {
+          const [products, orders] = await Promise.all([
+            listFarmerProducts(profile.id),
+            listFarmerOrders(profile.id),
+          ]);
+
+          const activeProducts = products.filter((p) => p.is_active && Number(p.stock_qty) > 0);
+          const lowStock = products.filter((p) => p.is_active && Number(p.stock_qty) <= Number(p.low_stock_threshold ?? 5));
+          const pendingOrders = orders.filter((o) => ['pending', 'confirmed', 'preparing', 'assigned', 'picked_up', 'out_for_delivery'].includes(o.status));
+          const completedOrders = orders.filter((o) => o.status === 'delivered');
+          const totalSales = completedOrders.reduce((s, o) => s + Number(o.subtotal || 0), 0);
+
+          document.getElementById('kpi-total-prod').textContent = String(products.length);
+          document.getElementById('kpi-active-prod').textContent = String(activeProducts.length);
+          document.getElementById('kpi-pending-ord').textContent = String(pendingOrders.length);
+          document.getElementById('kpi-done-ord').textContent = String(completedOrders.length);
+          document.getElementById('kpi-sales').textContent = formatEtb(totalSales);
+
+          if (lowStock.length) {
+            document.getElementById('low-stock-alert').classList.remove('hidden');
+            document.getElementById('low-stock-text').textContent = lowStock
+              .map((p) => `${p.name} (${p.stock_qty} ${p.unit} left)`)
+              .join(', ');
+          }
+
+          // Sales chart by date (last 7 delivered days or status summary)
+          const byDate = new Map();
+          for (const o of completedOrders) {
+            const day = formatDate(o.created_at);
+            byDate.set(day, (byDate.get(day) || 0) + Number(o.subtotal || 0));
+          }
+          const sortedDays = Array.from(byDate.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-7);
+          const labels = sortedDays.length ? sortedDays.map((d) => d[0]) : ['No delivered orders'];
+          const values = sortedDays.length ? sortedDays.map((d) => Number(d[1].toFixed(2))) : [0];
+
+          if (window.Chart) {
+            new window.Chart(document.getElementById('farmer-sales-chart'), {
+              type: 'bar',
+              data: {
+                labels,
+                datasets: [{ label: 'Delivered Sales (ETB)', data: values, backgroundColor: '#15803d', borderRadius: 6 }],
+              },
+              options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+            });
+          }
+
+          if (!orders.length) {
+            renderEmpty(recentEl, 'No orders yet', 'Orders containing your products will appear here.');
+          } else {
+            recentEl.innerHTML = `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Order</th><th>Kebele</th><th>Status</th><th>Subtotal</th><th>Date</th><th></th></tr></thead>
+              <tbody>
+                ${orders.slice(0, 6).map((o) => `
+                  <tr>
+                    <td><strong>${escapeHtml(o.order_number)}</strong></td>
+                    <td>${escapeHtml(o.kebele?.name || '—')}</td>
+                    <td><span class="badge ${o.status === 'delivered' ? 'badge-green' : o.status === 'cancelled' ? 'badge-red' : 'badge-orange'}">${escapeHtml(o.status)}</span></td>
+                    <td>${formatEtb(o.subtotal)}</td>
+                    <td>${formatDate(o.created_at)}</td>
+                    <td><a href="../customer/order-detail.html?id=${encodeURIComponent(o.id)}" class="btn btn-outline btn-sm">Details</a></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div>`;
+          }
+        } catch (err) {
+          renderError(recentEl, err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

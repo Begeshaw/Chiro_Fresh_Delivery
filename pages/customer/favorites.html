@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Favorite Products — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview & Profile</a>
+            <a class="dash-link" href="./cart.html">Cart & Checkout</a>
+            <a class="dash-link" href="./orders.html">My Orders</a>
+            <a class="dash-link" href="./wallet.html">Wallet & Payments</a>
+            <a class="dash-link active" href="./favorites.html">Favorites</a>
+          </nav>
+        </aside>
+        <section>
+          <h1 style="margin:0 0 0.35rem;">Favorite Products</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">Quickly re-order produce you saved.</p>
+          <div id="fav-box"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderProductCard } from '../../js/components/productCard.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { listFavoriteProducts } from '../../js/services/orderService.js';
+
+      await initShell();
+      const profile = await requireRole(['customer']);
+      const box = document.getElementById('fav-box');
+
+      async function load() {
+        renderLoading(box);
+        try {
+          const items = await listFavoriteProducts(profile.id);
+          if (!items.length) {
+            renderEmpty(box, 'No favorites yet', 'Click the heart button on any product card to save it here.');
+            return;
+          }
+          const ids = new Set(items.map((p) => p.id));
+          const grid = document.createElement('div');
+          grid.className = 'grid-cards';
+          items.forEach((p) => grid.appendChild(renderProductCard(p, { profile, favoriteIds: ids, onFavoriteChanged: load })));
+          box.innerHTML = '';
+          box.appendChild(grid);
+        } catch (err) {
+          renderError(box, err.message, load);
+        }
+      }
+      if (profile) load();
+    </script>
+  </body>
+</html>

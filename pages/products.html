@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Browse Produce — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title" data-i18n="products.title">Fresh Agricultural Products</h1>
+            <p class="section-subtitle" data-i18n="products.subtitle">Browse available farm produce from verified Chiro City farmers.</p>
+          </div>
+        </div>
+
+        <div class="card card-green" style="margin-bottom:1.25rem;display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;">
+          <form id="search-form" style="display:flex;gap:0.5rem;flex:1;min-width:220px;">
+            <input id="search-input" class="form-control" type="search" data-i18n-placeholder="products.searchPlaceholder" placeholder="Search tomatoes, onions, mangoes..." />
+            <button type="submit" class="btn btn-primary btn-inline">Search</button>
+          </form>
+          <select id="category-select" class="form-control" style="width:auto;min-width:170px;"></select>
+          <select id="sort-select" class="form-control" style="width:auto;min-width:170px;">
+            <option value="freshness" data-i18n="products.sortFreshness">Freshest Harvest</option>
+            <option value="price_asc" data-i18n="products.sortPriceAsc">Price: Low to High</option>
+            <option value="price_desc" data-i18n="products.sortPriceDesc">Price: High to Low</option>
+          </select>
+        </div>
+
+        <div id="catalogue-container"></div>
+
+        <div id="pagination-bar" style="display:flex;justify-content:space-between;align-items:center;margin-top:1.5rem;" class="hidden">
+          <button type="button" id="prev-page" class="btn btn-outline btn-sm btn-inline">Previous</button>
+          <span id="page-info" class="text-muted" style="font-size:0.88rem;font-weight:600;"></span>
+          <button type="button" id="next-page" class="btn btn-outline btn-sm btn-inline">Next</button>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../js/components/layout.js';
+      import { renderProductCard } from '../js/components/productCard.js';
+      import { renderEmpty, renderError, renderLoading } from '../js/components/states.js';
+      import { getLanguage, t } from '../js/services/i18n.js';
+      import { listFavoriteIds } from '../js/services/orderService.js';
+      import { listActiveCategories, listPublicProducts } from '../js/services/productService.js';
+      import { getLocalizedName } from '../js/utils/formatters.js';
+
+      const params = new URLSearchParams(window.location.search);
+      let state = {
+        query: params.get('q') || '',
+        categoryId: params.get('category') || '',
+        sort: 'freshness',
+        page: 1,
+      };
+
+      const profile = await initShell();
+      const catSelect = document.getElementById('category-select');
+      const sortSelect = document.getElementById('sort-select');
+      const searchInput = document.getElementById('search-input');
+      const box = document.getElementById('catalogue-container');
+      const pager = document.getElementById('pagination-bar');
+      const pageInfo = document.getElementById('page-info');
+      const prevBtn = document.getElementById('prev-page');
+      const nextBtn = document.getElementById('next-page');
+
+      searchInput.value = state.query;
+
+      async function loadCategories() {
+        const cats = await listActiveCategories().catch(() => []);
+        const lang = getLanguage();
+        catSelect.innerHTML = `<option value="">${t('products.allCategories')}</option>` +
+          cats.map((c) => `<option value="${c.id}" ${c.id === state.categoryId ? 'selected' : ''}>${getLocalizedName(c, lang)}</option>`).join('');
+      }
+
+      async function loadProducts() {
+        renderLoading(box);
+        pager.classList.add('hidden');
+        try {
+          const [{ products, pagination }, favIds] = await Promise.all([
+            listPublicProducts({ ...state, limit: 12 }),
+            profile?.role === 'customer' ? listFavoriteIds(profile.id) : Promise.resolve(new Set()),
+          ]);
+          if (!products.length) {
+            renderEmpty(box, 'No matching products found', 'Try adjusting your search or category filter.');
+            return;
+          }
+          const grid = document.createElement('div');
+          grid.className = 'grid-cards';
+          products.forEach((p) => {
+            grid.appendChild(renderProductCard(p, { profile, favoriteIds: favIds, onFavoriteChanged: loadProducts }));
+          });
+          box.innerHTML = '';
+          box.appendChild(grid);
+
+          pageInfo.textContent = `Page ${pagination.page} of ${pagination.totalPages}`;
+          prevBtn.disabled = pagination.page <= 1;
+          nextBtn.disabled = pagination.page >= pagination.totalPages;
+          pager.classList.remove('hidden');
+        } catch (err) {
+          renderError(box, err.message, loadProducts);
+        }
+      }
+
+      document.getElementById('search-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.query = searchInput.value.trim();
+        state.page = 1;
+        loadProducts();
+      });
+      catSelect.addEventListener('change', () => {
+        state.categoryId = catSelect.value;
+        state.page = 1;
+        loadProducts();
+      });
+      sortSelect.addEventListener('change', () => {
+        state.sort = sortSelect.value;
+        state.page = 1;
+        loadProducts();
+      });
+      prevBtn.addEventListener('click', () => { state.page = Math.max(1, state.page - 1); loadProducts(); });
+      nextBtn.addEventListener('click', () => { state.page += 1; loadProducts(); });
+
+      await loadCategories();
+      await loadProducts();
+    </script>
+  </body>
+</html>

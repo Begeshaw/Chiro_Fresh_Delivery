@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Incoming Orders — Farmer Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Farm Profile</a>
+            <a class="dash-link" href="./products.html">My Products</a>
+            <a class="dash-link active" href="./orders.html">Incoming Orders</a>
+            <a class="dash-link" href="./verification.html">Farm Verification</a>
+            <a class="dash-link" href="./settlements.html">Sales &amp; Settlements</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;">Incoming Orders</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Confirm availability, mark harvests as preparing, or reject with a reason.</p>
+            </div>
+            <select id="status-filter" class="form-control" style="max-width:210px;">
+              <option value="">All Statuses</option>
+              <option value="pending">Pending Confirmation</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="preparing">Preparing</option>
+              <option value="assigned">Assigned to Driver</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+          <div id="orders-container"></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { confirmDialog, showToast } from '../../js/components/toast.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import {
+        farmerConfirmOrder,
+        farmerMarkPreparing,
+        farmerRejectOrder,
+        listFarmerOrders,
+      } from '../../js/services/orderService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['farmer']);
+      if (profile) {
+        const container = document.getElementById('orders-container');
+        const filterEl = document.getElementById('status-filter');
+        let orders = [];
+
+        const render = () => {
+          const st = filterEl.value;
+          const filtered = st ? orders.filter((o) => o.status === st) : orders;
+          if (!filtered.length) {
+            renderEmpty(container, 'No matching orders', 'New customer orders for your produce will appear here.');
+            return;
+          }
+
+          container.innerHTML = `<div style="display:grid;gap:1rem;">
+            ${filtered.map((o) => `
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+                  <div>
+                    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                      <strong style="font-size:1.05rem;">${escapeHtml(o.order_number)}</strong>
+                      <span class="badge ${o.status === 'delivered' ? 'badge-green' : o.status === 'cancelled' ? 'badge-red' : 'badge-orange'}">${escapeHtml(o.status)}</span>
+                      <span class="badge badge-gray">${escapeHtml(o.payment_method.toUpperCase())} / ${escapeHtml(o.payment_status)}</span>
+                    </div>
+                    <div class="text-muted" style="font-size:0.84rem;margin-top:0.35rem;">
+                      ${escapeHtml(o.kebele?.name || 'Chiro')} &bull; ${escapeHtml(o.delivery_address)} &bull; Tel: ${escapeHtml(o.customer_phone)} &bull; ${formatDate(o.created_at)}
+                    </div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-weight:800;color:var(--green-800);">${formatEtb(o.subtotal)}</div>
+                    <div class="text-muted" style="font-size:0.78rem;">Produce subtotal</div>
+                  </div>
+                </div>
+
+                <ul style="margin:0.75rem 0;padding-left:1.1rem;font-size:0.88rem;color:var(--gray-700);">
+                  ${(o.items || []).map((it) => `<li>${escapeHtml(it.product_name)} &times; ${it.quantity} ${escapeHtml(it.unit)} — ${formatEtb(it.line_total)}</li>`).join('')}
+                </ul>
+
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                  ${o.status === 'pending' ? `
+                    <button type="button" class="btn btn-primary btn-sm act-confirm" data-id="${o.id}">Confirm &amp; Reserve Stock</button>
+                    <button type="button" class="btn btn-danger btn-sm act-reject" data-id="${o.id}">Reject Order</button>
+                  ` : ''}
+                  ${o.status === 'confirmed' ? `
+                    <button type="button" class="btn btn-primary btn-sm act-prep" data-id="${o.id}">Mark Preparing</button>
+                  ` : ''}
+                  <a href="../customer/order-detail.html?id=${encodeURIComponent(o.id)}" class="btn btn-outline btn-sm">View Full Details</a>
+                </div>
+              </div>
+            `).join('')}
+          </div>`;
+
+          container.querySelectorAll('.act-confirm').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              try {
+                await farmerConfirmOrder(btn.dataset.id);
+                showToast('Order confirmed and stock reserved.');
+                load();
+              } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+              }
+            });
+          });
+
+          container.querySelectorAll('.act-prep').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              try {
+                await farmerMarkPreparing(btn.dataset.id);
+                showToast('Order marked as preparing.');
+                load();
+              } catch (err) {
+                showToast(err.message, 'error');
+                btn.disabled = false;
+              }
+            });
+          });
+
+          container.querySelectorAll('.act-reject').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const ok = await confirmDialog({
+                title: 'Reject this order?',
+                message: 'Are you sure you cannot fulfill this order? Prepaid amounts will be refunded.',
+                confirmLabel: 'Reject Order',
+              });
+              if (!ok) return;
+              const reason = window.prompt('Enter rejection reason (min 3 characters):', 'Produce currently out of harvest stock');
+              if (!reason || reason.trim().length < 3) {
+                showToast('Rejection reason is required.', 'warning');
+                return;
+              }
+              try {
+                await farmerRejectOrder(btn.dataset.id, reason.trim());
+                showToast('Order rejected.');
+                load();
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+            });
+          });
+        };
+
+        const load = async () => {
+          renderLoading(container);
+          try {
+            orders = await listFarmerOrders(profile.id);
+            render();
+          } catch (err) {
+            renderError(container, err.message, load);
+          }
+        };
+
+        filterEl.addEventListener('change', render);
+        load();
+      }
+    </script>
+  </body>
+</html>

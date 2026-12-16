@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Contact — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container grid-2" style="max-width:920px;">
+        <div class="card card-green">
+          <h1 style="margin-top:0;">Contact Us</h1>
+          <p class="text-muted">Have a question about an order, farmer verification, or delivery in Chiro City?</p>
+          <p><strong>Location:</strong> Chiro City, West Hararghe, Ethiopia</p>
+          <p><strong>Institution:</strong> Oda Bultum University, Department of Computer Science</p>
+          <p><strong>Support Hours:</strong> Mon–Sun, 7:00 AM – 7:00 PM EAT</p>
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0;font-size:1.15rem;">Send a Message</h2>
+          <form id="contact-form">
+            <div class="form-group">
+              <label class="form-label" for="c-name">Full Name</label>
+              <input id="c-name" class="form-control" required minlength="2" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="c-email">Email or Phone</label>
+              <input id="c-email" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="c-msg">Message</label>
+              <textarea id="c-msg" class="form-control" rows="3" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Send Inquiry</button>
+          </form>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+    <script type="module">
+      import { initShell } from '../js/components/layout.js';
+      import { showToast } from '../js/components/toast.js';
+      initShell();
+      document.getElementById('contact-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        e.target.reset();
+        showToast('Thank you! Your message has been noted for Chiro Fresh support.');
+      });
+    </script>
+  </body>
+</html>

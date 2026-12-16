@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Payments Ledger — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link active" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Payments Ledger</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">
+            Audit sandbox payment records (Chapa, Telebirr, CBE Birr, Test Wallet) and transaction verification statuses.
+          </p>
+          <div class="card"><div id="payments-container"></div></div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { adminListPayments } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const container = document.getElementById('payments-container');
+        renderLoading(container);
+        try {
+          const rows = await adminListPayments();
+          if (!rows.length) {
+            renderEmpty(container, 'No payment transactions yet', 'Online and wallet payments will appear here.');
+          } else {
+            container.innerHTML = `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Reference</th><th>Order</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>
+                ${rows.map((p) => `
+                  <tr>
+                    <td><code>${escapeHtml(p.tx_ref)}</code></td>
+                    <td>${escapeHtml(p.order?.order_number || p.purpose || 'Wallet Topup')}</td>
+                    <td><span class="badge badge-gray">${escapeHtml(p.provider)}</span></td>
+                    <td><strong>${formatEtb(p.amount)}</strong></td>
+                    <td><span class="badge ${p.status === 'succeeded' ? 'badge-green' : p.status === 'failed' ? 'badge-red' : 'badge-orange'}">${escapeHtml(p.status)}</span></td>
+                    <td>${formatDate(p.created_at)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table></div>`;
+          }
+        } catch (err) {
+          renderError(container, err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

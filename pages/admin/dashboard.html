@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link active" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.1rem;">
+            <div>
+              <h1 style="margin:0 0 0.25rem;">Administrator Overview</h1>
+              <p class="text-muted" style="margin:0;font-size:0.9rem;">Live operational telemetry across Chiro City users, harvests, deliveries, and payments.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;">
+              <a href="./deliveries.html" class="btn btn-primary btn-sm">Assign Deliveries</a>
+              <a href="./farmers.html" class="btn btn-outline btn-sm">Verify Farmers</a>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value" id="a-users">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Customers / Farmers / Riders</div><div class="kpi-value" style="font-size:1.25rem;" id="a-roles">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Pending Approvals</div><div class="kpi-value text-orange" id="a-pending-acc">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active / Total Products</div><div class="kpi-value" id="a-products">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Orders</div><div class="kpi-value" id="a-orders">—</div></div>
+            <div class="kpi-card"><div class="kpi-label">Delivered Sales</div><div class="kpi-value text-green" id="a-sales">—</div></div>
+          </div>
+
+          <div id="charts-error"></div>
+
+          <div class="grid-2" style="margin-bottom:1.25rem;">
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Orders by Status</h2>
+              <div style="position:relative;height:250px;"><canvas id="chart-status"></canvas></div>
+            </div>
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Delivered Sales by Day (ETB)</h2>
+              <div style="position:relative;height:250px;"><canvas id="chart-sales"></canvas></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Top Products by Revenue</h2>
+              <div style="position:relative;height:250px;"><canvas id="chart-products"></canvas></div>
+            </div>
+            <div class="card">
+              <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Order Demand by Chiro Kebele</h2>
+              <div style="position:relative;height:250px;"><canvas id="chart-kebeles"></canvas></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderError } from '../../js/components/states.js';
+      import { getAdminReports } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['admin']);
+      if (profile) {
+        try {
+          const data = await getAdminReports();
+          const u = data.userCounts || {};
+          document.getElementById('a-users').textContent = String(u.total ?? 0);
+          document.getElementById('a-roles').textContent = `${u.customers ?? 0} / ${u.farmers ?? 0} / ${u.delivery ?? 0}`;
+          document.getElementById('a-pending-acc').textContent = String(u.pendingApprovals ?? 0);
+          document.getElementById('a-products').textContent = `${data.activeProducts ?? 0} / ${data.totalProducts ?? 0}`;
+          document.getElementById('a-orders').textContent = String(data.totalOrders ?? 0);
+          document.getElementById('a-sales').textContent = formatEtb(data.totalDeliveredSales ?? 0);
+
+          if (window.Chart) {
+            const stEntries = Object.entries(data.statusCounts || {});
+            new window.Chart(document.getElementById('chart-status'), {
+              type: 'doughnut',
+              data: {
+                labels: stEntries.length ? stEntries.map((e) => e[0]) : ['No orders'],
+                datasets: [{
+                  data: stEntries.length ? stEntries.map((e) => e[1]) : [1],
+                  backgroundColor: ['#15803d', '#ea580c', '#0284c7', '#16a34a', '#ca8a04', '#dc2626', '#6b7280'],
+                }],
+              },
+              options: { responsive: true, maintainAspectRatio: false },
+            });
+
+            const salesDays = data.salesByDay || [];
+            new window.Chart(document.getElementById('chart-sales'), {
+              type: 'line',
+              data: {
+                labels: salesDays.length ? salesDays.map((s) => s.date) : ['No sales'],
+                datasets: [{
+                  label: 'ETB',
+                  data: salesDays.length ? salesDays.map((s) => s.sales) : [0],
+                  borderColor: '#15803d',
+                  backgroundColor: 'rgba(21, 128, 61, 0.14)',
+                  fill: true,
+                  tension: 0.3,
+                }],
+              },
+              options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+            });
+
+            const topProds = data.topProducts || [];
+            new window.Chart(document.getElementById('chart-products'), {
+              type: 'bar',
+              data: {
+                labels: topProds.length ? topProds.map((p) => p.name) : ['None'],
+                datasets: [{ label: 'Revenue (ETB)', data: topProds.length ? topProds.map((p) => p.revenue) : [0], backgroundColor: '#ea580c', borderRadius: 6 }],
+              },
+              options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+            });
+
+            const kebs = data.demandByKebele || [];
+            new window.Chart(document.getElementById('chart-kebeles'), {
+              type: 'bar',
+              data: {
+                labels: kebs.length ? kebs.map((k) => k.kebele) : ['None'],
+                datasets: [{ label: 'Orders', data: kebs.length ? kebs.map((k) => k.count) : [0], backgroundColor: '#16a34a', borderRadius: 6 }],
+              },
+              options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+            });
+          }
+        } catch (err) {
+          renderError(document.getElementById('charts-error'), err.message);
+        }
+      }
+    </script>
+  </body>
+</html>

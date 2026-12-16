@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Order Details — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container section" style="max-width:860px;">
+      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+        <a href="./orders.html" class="btn btn-ghost btn-sm btn-inline">← Back to Orders</a>
+        <button type="button" id="print-btn" class="btn btn-outline btn-sm btn-inline">Print Receipt</button>
+      </div>
+      <div id="order-box"></div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderError, renderLoading } from '../../js/components/states.js';
+      import { renderOrderTimeline } from '../../js/components/timeline.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { supabase } from '../../js/config/supabaseClient.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { loadOrderIntoCart } from '../../js/services/cartService.js';
+      import {
+        cancelCustomerOrder,
+        getOrderDetail,
+        getOrderFeedback,
+        submitOrderFeedback,
+      } from '../../js/services/orderService.js';
+      import {
+        initializeChapaPayment,
+        payOrderWithWallet,
+        verifyChapaPayment,
+      } from '../../js/services/paymentService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const profile = await requireRole(['customer', 'farmer', 'delivery', 'admin'], { requireApproved: false });
+      const params = new URLSearchParams(window.location.search);
+      const orderId = params.get('id');
+      const returnedTxRef = params.get('tx_ref');
+      const box = document.getElementById('order-box');
+
+      document.getElementById('print-btn').addEventListener('click', () => window.print());
+
+      async function load() {
+        if (!orderId) { renderError(box, 'Order ID missing'); return; }
+        renderLoading(box);
+        try {
+          const order = await getOrderDetail(orderId);
+          if (returnedTxRef && order.payment_status !== 'paid') {
+            await verifyChapaPayment(returnedTxRef).catch(() => {});
+          }
+          const isCust = profile.id === order.customer_id;
+          const canPay = isCust && order.payment_status === 'unpaid' && ['pending', 'confirmed', 'preparing'].includes(order.status);
+          const canCancel = isCust && ['pending', 'confirmed', 'preparing', 'assigned'].includes(order.status);
+          const existingFb = order.status === 'delivered' ? await getOrderFeedback(order.id) : null;
+
+          box.innerHTML = `
+            <div class="card card-green" style="display:grid;gap:1.15rem;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+                <div>
+                  <h1 style="margin:0;font-size:1.35rem;">${escapeHtml(order.order_number)}</h1>
+                  <div class="text-muted" style="font-size:0.84rem;">${escapeHtml(order.farmer?.farm_name || order.farmer?.full_name || '')} · ${escapeHtml(order.delivery_address)}</div>
+                </div>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                  <span class="badge badge-green">${escapeHtml(order.status)}</span>
+                  <span class="badge badge-orange">${escapeHtml(order.payment_method.toUpperCase())} · ${escapeHtml(order.payment_status)}</span>
+                </div>
+              </div>
+
+              ${renderOrderTimeline(order.status)}
+
+              ${
+                order.delivery_code && isCust
+                  ? `<div class="card" style="background:var(--green-50);border-color:#86efac;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+                      <strong>6-Digit Delivery Code (share with rider on arrival):</strong>
+                      <span style="font-family:monospace;font-size:1.5rem;font-weight:800;letter-spacing:0.2rem;" class="text-green">${escapeHtml(order.delivery_code)}</span>
+                    </div>`
+                  : ''
+              }
+
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Line Total</th></tr></thead>
+                  <tbody>
+                    ${(order.items || [])
+                      .map(
+                        (i) => `<tr><td>${escapeHtml(i.product_name)}</td><td>${i.quantity} ${escapeHtml(i.unit)}</td><td>${formatEtb(i.unit_price)}</td><td><strong>${formatEtb(i.line_total)}</strong></td></tr>`
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="display:grid;gap:0.35rem;font-size:0.92rem;max-width:300px;margin-left:auto;width:100%;">
+                <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${formatEtb(order.subtotal)}</span></div>
+                <div style="display:flex;justify-content:space-between;"><span>Delivery Fee</span><span>${formatEtb(order.delivery_fee)}</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:1.05rem;font-weight:800;border-top:1px solid var(--border-light);padding-top:0.4rem;"><span>Total</span><span class="text-green">${formatEtb(order.total_amount)}</span></div>
+              </div>
+
+              ${
+                canPay && order.payment_method === 'wallet'
+                  ? `<div class="no-print"><button type="button" id="pay-wallet-btn" class="btn btn-primary" style="width:100%;">Pay from Test Wallet</button></div>`
+                  : ''
+              }
+
+              ${
+                canPay && ['chapa', 'ebirr', 'telebirr', 'cbe_birr'].includes(order.payment_method)
+                  ? `<div class="card no-print" style="background:var(--green-50);">
+                      <p style="margin:0 0 0.6rem;font-size:0.84rem;">Pay via Ethiopian Mobile Money / USSD: <strong>eBirr (*889#)</strong>, <strong>Telebirr (*127#)</strong>, <strong>CBE Birr (*847#)</strong>, or <strong>Chapa Sandbox</strong>.</p>
+                      <a href="./pay.html?order_id=${encodeURIComponent(order.id)}&method=${encodeURIComponent(order.payment_method)}" class="btn btn-accent" style="width:100%;">Calculate &amp; Pay ${formatEtb(order.total_amount)} (${escapeHtml(order.payment_method.toUpperCase())})</a>
+                    </div>`
+                  : ''
+              }
+
+              <div class="no-print" style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+                ${isCust && order.items?.length ? `<button type="button" id="reorder-btn" class="btn btn-outline btn-sm">Order Again</button>` : ''}
+                ${canCancel ? `<button type="button" id="cancel-btn" class="btn btn-danger btn-sm">Cancel Order</button>` : ''}
+              </div>
+
+              ${
+                isCust && order.status === 'delivered'
+                  ? `<div class="card no-print" style="background:var(--green-50);">
+                      <h3 style="margin:0 0 0.6rem;font-size:1rem;">Rate This Delivery</h3>
+                      ${
+                        existingFb
+                          ? `<p style="margin:0;"><strong>${'★'.repeat(existingFb.rating)} (${existingFb.rating}/5)</strong> — ${escapeHtml(existingFb.comment || '')}</p>`
+                          : `<form id="fb-form">
+                              <div class="form-group">
+                                <label class="form-label" for="fb-rating">Rating (1-5)</label>
+                                <select id="fb-rating" class="form-control" style="max-width:160px;">
+                                  <option value="5">5 - Excellent</option><option value="4">4 - Good</option><option value="3">3 - Okay</option><option value="2">2 - Fair</option><option value="1">1 - Poor</option>
+                                </select>
+                              </div>
+                              <div class="form-group"><textarea id="fb-comment" class="form-control" rows="2" placeholder="Comment on produce freshness..."></textarea></div>
+                              <button type="submit" class="btn btn-primary btn-sm">Submit Rating</button>
+                            </form>`
+                      }
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+
+          document.getElementById('pay-wallet-btn')?.addEventListener('click', async () => {
+            try {
+              await payOrderWithWallet(order.id, crypto.randomUUID());
+              showToast('Paid with Test Wallet!');
+              load();
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+
+          document.getElementById('pay-chapa-btn')?.addEventListener('click', async () => {
+            try {
+              const res = await initializeChapaPayment(order.id);
+              if (res.checkout_url) window.location.assign(res.checkout_url);
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+
+          document.getElementById('reorder-btn')?.addEventListener('click', () => {
+            loadOrderIntoCart(order);
+            window.location.assign('./cart.html');
+          });
+
+          document.getElementById('cancel-btn')?.addEventListener('click', async () => {
+            try {
+              await cancelCustomerOrder(order.id, 'Cancelled by customer before pickup');
+              showToast('Order cancelled');
+              load();
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+
+          document.getElementById('fb-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              await submitOrderFeedback(
+                profile.id,
+                order.farmer_id,
+                order.id,
+                document.getElementById('fb-rating').value,
+                document.getElementById('fb-comment').value
+              );
+              showToast('Thank you for your feedback!');
+              load();
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        } catch (err) {
+          renderError(box, err.message, load);
+        }
+      }
+
+      if (profile) {
+        load();
+        if (supabase && orderId) {
+          supabase
+            .channel(`order-watch-${orderId}`)
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` }, load)
+            .subscribe();
+        }
+      }
+    </script>
+  </body>
+</html>

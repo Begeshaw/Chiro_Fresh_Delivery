@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Today's Market Price Board — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Today's Market Price Board</h1>
+            <p class="section-subtitle">Lowest, average, and highest active prices across Chiro City farms today.</p>
+          </div>
+          <span id="board-date" class="badge badge-green"></span>
+        </div>
+        <div id="market-box"></div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../js/components/states.js';
+      import { getLanguage } from '../js/services/i18n.js';
+      import { getMarketPriceBoard } from '../js/services/productService.js';
+      import { escapeHtml, formatEtb, getLocalizedName } from '../js/utils/formatters.js';
+
+      await initShell();
+      document.getElementById('board-date').textContent = new Date().toISOString().slice(0, 10);
+      const box = document.getElementById('market-box');
+
+      async function load() {
+        renderLoading(box);
+        try {
+          const items = await getMarketPriceBoard();
+          if (!items.length) {
+            renderEmpty(box, 'No active market prices today');
+            return;
+          }
+          const lang = getLanguage();
+          box.innerHTML = `
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th>Lowest</th>
+                    <th>Average</th>
+                    <th>Highest</th>
+                    <th>Listings</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items
+                    .map(
+                      (r) => `
+                    <tr>
+                      <td><strong>${escapeHtml(r.product_name)}</strong> <span class="text-muted">/ ${escapeHtml(r.unit)}</span></td>
+                      <td>${escapeHtml(getLocalizedName(r.category, lang) || '—')}</td>
+                      <td class="text-green"><strong>${formatEtb(r.min_price)}</strong></td>
+                      <td><strong>${formatEtb(r.avg_price)}</strong></td>
+                      <td class="text-orange"><strong>${formatEtb(r.max_price)}</strong></td>
+                      <td>${r.listings_count}</td>
+                    </tr>
+                  `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        } catch (err) {
+          renderError(box, err.message, load);
+        }
+      }
+      load();
+    </script>
+  </body>
+</html>

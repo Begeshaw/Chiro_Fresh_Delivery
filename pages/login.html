@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Log In — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container" style="max-width:440px;">
+        <div class="card card-green">
+          <h1 style="margin:0 0 0.25rem;font-size:1.5rem;">Welcome Back</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.88rem;">Log in to your Chiro Fresh Delivery account.</p>
+
+          <div id="login-error" class="state-box state-error hidden" style="padding:0.75rem;margin-bottom:1rem;text-align:left;font-size:0.85rem;"></div>
+
+          <form id="login-form">
+            <div class="form-group">
+              <label class="form-label" for="email">Email Address</label>
+              <input id="email" type="email" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="password">Password</label>
+              <input id="password" type="password" class="form-control" required />
+            </div>
+            <div style="text-align:right;margin-bottom:1rem;">
+              <a href="./reset-password.html" class="text-green" style="font-size:0.85rem;font-weight:600;">Forgot password?</a>
+            </div>
+            <button type="submit" id="login-btn" class="btn btn-primary" style="width:100%;">Log In</button>
+          </form>
+
+          <p class="text-muted" style="margin:1.25rem 0 0;text-align:center;font-size:0.86rem;">
+            New here? <a href="./register.html" class="text-orange" style="font-weight:700;">Create an account</a>
+          </p>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../js/components/layout.js';
+      import { getDashboardUrl, signIn } from '../js/services/authService.js';
+
+      const existing = await initShell();
+      if (existing) {
+        window.location.replace(
+          existing.approval_status === 'pending' ? './pending-approval.html' : getDashboardUrl(existing.role)
+        );
+      }
+
+      const form = document.getElementById('login-form');
+      const errBox = document.getElementById('login-error');
+      const btn = document.getElementById('login-btn');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errBox.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Logging in...';
+        try {
+          const { profile } = await signIn(
+            document.getElementById('email').value.trim(),
+            document.getElementById('password').value
+          );
+          if (profile?.approval_status === 'pending') {
+            window.location.assign('./pending-approval.html');
+          } else {
+            window.location.assign(getDashboardUrl(profile?.role));
+          }
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.classList.remove('hidden');
+          btn.disabled = false;
+          btn.textContent = 'Log In';
+        }
+      });
+    </script>
+  </body>
+</html>

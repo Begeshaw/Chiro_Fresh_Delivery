@@ -1,87 +1,113 @@
-# Chiro Fresh Delivery
+# Chiro Fresh Delivery — Web-Based Fresh Agricultural Delivery System for Chiro City
 
-**Web-Based Fresh Delivery System for Chiro City, Ethiopia**  
-Oda Bultum University — Computer Science Final Project
+**Institution:** Oda Bultum University — Department of Computer Science  
+**Location:** Chiro City, West Hararghe, Ethiopia  
+
+A pure **HTML5, CSS3, and Vanilla JavaScript (ES6+ ES Modules)** agricultural e-commerce and delivery platform powered by **Supabase** (PostgreSQL, Auth, Storage, Row Level Security, Realtime Notifications, and Edge Functions) and ready for static hosting on **Netlify**.
 
 ---
 
-## Overview
+## Architecture & Tech Stack
 
-Chiro Fresh Delivery connects local farmers, customers, delivery personnel, and administrators across Chiro City for browsing, ordering, paying for, and delivering fresh farm produce. It is designed mobile-first (from 360 px wide) with support for **English**, **Afaan Oromo**, and **Amharic**.
+- **Frontend (`index.html`, `pages/`, `css/`, `js/`):** HTML5, CSS3, Vanilla ES6+ JavaScript Modules (plus Chart.js CDN on Farmer/Admin analytics dashboards). Zero React/Vite/Node/Express runtime dependencies.
+- **Database, Auth, Storage & Realtime:** Supabase PostgreSQL with Row Level Security (RLS), Supabase Auth, Supabase Storage (`product-images` public bucket + `verification-docs` private bucket), and Supabase Realtime notifications.
+- **Server-Side Business Logic (`supabase/functions/`):** Supabase Deno Edge Functions (`auth-register`, `orders`, `deliveries`, `payments`, `admin-ops`) using `SUPABASE_SERVICE_ROLE_KEY` exclusively server-side.
+- **Multilingual UI (`js/locales/`):** English (`en`), Afaan Oromo (`om`), and Amharic (`am`) persisted across sessions.
+- **Payments (`supabase/functions/payments/`):** Cash on Delivery (COD), Internal Test Wallet Ledger, and Sandbox Checkout (Chapa / Telebirr / CBE Birr sandbox mode).
 
-## Technology Stack
+---
 
-- **Frontend (`client/`):** React, Vite, JavaScript/JSX, Tailwind CSS, React Router, Lucide React, `react-i18next`
-- **Backend (`server/`):** Node.js, Express, REST API, JavaScript, Zod, Helmet, CORS, `express-rate-limit`
-- **Database & Auth:** Supabase PostgreSQL, Auth, Storage, Row Level Security (RLS), Realtime
-- **Payments:** Chapa Test Mode (Telebirr, CBE Birr), Cash on Delivery, Append-Only Test-Mode Wallet Ledger
-- **Testing:** Vitest, React Testing Library, Supertest, k6 (`tests/k6/load-test.js`)
-- **Deployment:** Vercel (frontend and backend as two separate projects) + Supabase
-
-## Folder Structure
+## Project Structure
 
 ```text
-client/src/   components/ pages/ layouts/ routes/ context/ services/ hooks/ locales/
-server/src/   routes/ controllers/ services/ middleware/ validators/ utils/
-server/api/   index.js (Vercel serverless entry point)
-supabase/     migrations/ seed.sql
-tests/        k6/load-test.js rls-live-check.mjs concurrency-check.mjs
-docs/         api.md database.md testing.md
+Chiro_Fresh_Delivery/
+├── index.html                  # Public homepage (hero, categories, harvests, feedback)
+├── pages/
+│   ├── products.html           # Search, filter, sort, pagination catalogue
+│   ├── product-detail.html     # Produce detail + farmer info + add to cart
+│   ├── market-board.html       # Chiro daily min/avg/max produce price board
+│   ├── about.html / contact.html
+│   ├── login.html / register.html / reset-password.html / pending-approval.html
+│   ├── customer/               # dashboard, cart, orders, order-detail, wallet, favorites
+│   ├── farmer/                 # dashboard, products, orders, verification, settlements
+│   ├── delivery/               # dashboard, assignments, history
+│   └── admin/                  # dashboard, users, farmers, products, orders, deliveries, payments, reports
+├── css/                        # global.css, components.css, dashboard.css, responsive.css
+├── js/
+│   ├── config/                 # env.js (public anon key only), env.example.js, supabaseClient.js
+│   ├── services/               # auth, product, cart, order, payment, delivery, admin, i18n
+│   ├── components/             # layout (header/footer/realtime), productCard, timeline, toast, states, icons
+│   ├── locales/                # en.js, om.js, am.js
+│   └── utils/                  # formatters.js, freshness.js, imageCompression.js
+├── supabase/
+│   ├── migrations/             # 0001_initial_schema.sql ... 0005_prompt_extensions.sql
+│   ├── functions/              # _shared, auth-register, orders, deliveries, payments, admin-ops
+│   ├── ALL_IN_ONE_SETUP.sql    # Consolidated schema + RLS + extensions + sample seed
+│   └── seed.sql                # Sample Chiro kebeles, categories, users, and harvests
+├── scripts/serve.mjs           # Zero-dependency local static HTTP server
+├── tests/                      # verify-vanilla-app.mjs + rls-live-check.mjs
+└── netlify.toml                # Netlify static publish & security headers
 ```
 
 ---
 
-## Local Setup
+## Running Locally
 
-1. **Install dependencies:**
+1. Ensure `js/config/env.js` contains your Supabase project URL and **publishable `anon` key only** (copy from `js/config/env.example.js` if setting up fresh). Never place `SUPABASE_SERVICE_ROLE_KEY` or `CHAPA_SECRET_KEY` in any frontend file.
+2. Start the static dev server:
    ```bash
-   npm run install:all
+   node scripts/serve.mjs
    ```
-2. **Create environment files:**
-   - Copy `client/.env.example` to `client/.env` and fill in your Supabase public URL and anon key.
-   - Copy `server/.env.example` to `server/.env` and fill in your Supabase service-role key and Chapa test secret key.
-3. **Apply Supabase SQL migrations:**
-   - Run [0001_initial_schema.sql](file:///d:/Chiro_Fresh_Delivery/supabase/migrations/0001_initial_schema.sql) through [0004_storage_policies.sql](file:///d:/Chiro_Fresh_Delivery/supabase/migrations/0004_storage_policies.sql) in order inside your Supabase SQL Editor.
-   - Optionally run [seed.sql](file:///d:/Chiro_Fresh_Delivery/supabase/seed.sql) for `[SAMPLE DATA]` (kebeles, categories, demo accounts, and sample produce).
-4. **Run the backend and frontend (two terminals):**
+   Then open `http://localhost:5173`.
+3. Run static verification checks:
    ```bash
-   npm run dev:server
-   npm run dev:client
+   node tests/verify-vanilla-app.mjs
    ```
-5. **Run automated tests:**
+4. Optionally run live database RLS checks (requires `.env` with `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`):
    ```bash
-   npm test
+   node tests/rls-live-check.mjs
    ```
 
 ---
 
-## Deployment Guide (Vercel Two-Project Setup + Supabase)
+## Supabase Setup & Edge Function Deployment
 
-### 1. Supabase Setup
-- Create a Supabase project, run all 4 SQL migrations in `supabase/migrations/`, and verify the `product-images` storage bucket is created.
-- Enable **Authentication > Providers > Email** and confirm Realtime is active on `notifications` and `orders`.
-
-### 2. Backend Project on Vercel (`server/`)
-- Create a Vercel project with **Root Directory** set to `server`.
-- Uses [server/vercel.json](file:///d:/Chiro_Fresh_Delivery/server/vercel.json) and [server/api/index.js](file:///d:/Chiro_Fresh_Delivery/server/api/index.js) (stateless Express serverless function).
-- Set server-only Environment Variables in Vercel:
-  - `NODE_ENV=production`
-  - `CLIENT_URL=https://your-client-app.vercel.app`
-  - `SERVER_PUBLIC_URL=https://your-api-app.vercel.app`
-  - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-  - `CHAPA_SECRET_KEY`, `CHAPA_WEBHOOK_SECRET`, `CHAPA_BASE_URL=https://api.chapa.co/v1`
-
-### 3. Frontend Project on Vercel (`client/`)
-- Create a second Vercel project with **Root Directory** set to `client`, Build Command `npm run build`, Output Directory `dist`.
-- Uses [client/vercel.json](file:///d:/Chiro_Fresh_Delivery/client/vercel.json) for SPA client-side route rewrites.
-- Set public Environment Variables in Vercel:
-  - `VITE_API_BASE_URL=https://your-api-app.vercel.app/api`
-  - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+1. **Apply SQL Schema & Extensions:**
+   - If starting on an empty Supabase database, run `supabase/ALL_IN_ONE_SETUP.sql` in **Supabase Dashboard -> SQL Editor**.
+   - If you already ran migrations `0001`–`0004`, run `supabase/migrations/0005_prompt_extensions.sql` in **SQL Editor**.
+2. **Deploy Edge Functions:**
+   ```bash
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key> CHAPA_SECRET_KEY=<your-chapa-test-key> PUBLIC_SITE_URL=https://your-site.netlify.app
+   supabase functions deploy auth-register orders deliveries payments admin-ops
+   ```
+3. **Auth Redirect URLs:**
+   In **Supabase Dashboard -> Authentication -> URL Configuration**, set your Site URL (`https://your-site.netlify.app`) and add `https://your-site.netlify.app/pages/reset-password.html` to Redirect URLs.
 
 ---
 
-## Security Notes
+## Deploying to Netlify
 
-- Never commit `.env` files. Only `.env.example` templates belong in Git.
-- `SUPABASE_SERVICE_ROLE_KEY` and `CHAPA_SECRET_KEY` must stay on the server only.
-- Afaan Oromo (`client/src/locales/om/common.json`) and Amharic (`client/src/locales/am/common.json`) translations include `_reviewNote` reminders for native-speaker verification before final defense.
+1. Push the repository to GitHub (`.env` is gitignored; only `js/config/env.js` public `anon` key is included).
+2. In **Netlify Dashboard -> Add new site -> Import an existing project**, select the GitHub repository.
+3. Netlify reads `netlify.toml` automatically:
+   - **Build command:** _(none — pure static HTML/CSS/JS)_
+   - **Publish directory:** `.`
+4. Click **Deploy site**.
+
+---
+
+## Sample Development Accounts (`supabase/seed.sql`)
+
+All `[SAMPLE DATA]` accounts share password `SamplePass123!`:
+
+| Role | Email | Approval |
+| :--- | :--- | :--- |
+| Administrator | `admin.sample@chirofresh.local` | Approved |
+| Farmer 1 | `farmer1.sample@chirofresh.local` | Approved |
+| Farmer 2 | `farmer2.sample@chirofresh.local` | Approved |
+| Delivery Rider | `driver1.sample@chirofresh.local` | Approved |
+| Customer | `customer1.sample@chirofresh.local` | Approved (500 ETB test wallet) |
+
+> **Security Reminder:** Delete or rotate all `[SAMPLE DATA]` users and test balances before launching in production.

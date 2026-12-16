@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Delivery Assignment — Admin Dashboard</title>
+    <link rel="stylesheet" href="../../css/global.css" />
+    <link rel="stylesheet" href="../../css/components.css" />
+    <link rel="stylesheet" href="../../css/dashboard.css" />
+    <link rel="stylesheet" href="../../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="container">
+      <div class="dashboard-shell">
+        <aside class="dash-sidebar">
+          <nav class="dash-nav">
+            <a class="dash-link" href="./dashboard.html">Overview &amp; Analytics</a>
+            <a class="dash-link" href="./users.html">User Management</a>
+            <a class="dash-link" href="./farmers.html">Farmer Verification</a>
+            <a class="dash-link" href="./products.html">Products &amp; Categories</a>
+            <a class="dash-link" href="./orders.html">All Orders</a>
+            <a class="dash-link active" href="./deliveries.html">Delivery Assignment</a>
+            <a class="dash-link" href="./payments.html">Payments Ledger</a>
+            <a class="dash-link" href="./reports.html">Reports, Kebeles &amp; Feedback</a>
+          </nav>
+        </aside>
+
+        <section>
+          <h1 style="margin:0 0 0.3rem;">Delivery Dispatch &amp; Assignment</h1>
+          <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.9rem;">
+            Assign ready orders (confirmed/preparing, with payment verified or Cash on Delivery) to approved available riders ranked by lowest active load.
+          </p>
+
+          <div class="card" style="margin-bottom:1.25rem;">
+            <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Available Approved Riders</h2>
+            <div id="drivers-list"></div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin:0 0 0.85rem;font-size:1.05rem;">Orders Ready for Driver Assignment</h2>
+            <div id="ready-orders"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../../js/components/layout.js';
+      import { renderEmpty, renderError, renderLoading } from '../../js/components/states.js';
+      import { showToast } from '../../js/components/toast.js';
+      import { adminListReadyOrders } from '../../js/services/adminService.js';
+      import { requireRole } from '../../js/services/authService.js';
+      import { assignDriverToOrder, getSuggestedDrivers } from '../../js/services/deliveryService.js';
+      import { escapeHtml, formatEtb } from '../../js/utils/formatters.js';
+
+      await initShell();
+      const admin = await requireRole(['admin']);
+      if (admin) {
+        const driversEl = document.getElementById('drivers-list');
+        const ordersEl = document.getElementById('ready-orders');
+
+        const load = async () => {
+          renderLoading(driversEl);
+          renderLoading(ordersEl);
+          try {
+            const [drivers, orders] = await Promise.all([getSuggestedDrivers(), adminListReadyOrders()]);
+            if (!drivers.length) {
+              renderEmpty(driversEl, 'No available approved riders', 'Approve a delivery account and ensure rider availability is toggled on.');
+            } else {
+              driversEl.innerHTML = `<div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                ${drivers.map((d) => `
+                  <div style="border:1px solid ${d.suggested ? 'var(--green-600)' : 'var(--border)'};background:${d.suggested ? 'var(--green-50)' : '#fff'};padding:0.65rem 0.9rem;border-radius:var(--radius-sm);font-size:0.86rem;">
+                    <strong>${escapeHtml(d.full_name)}</strong>
+                    ${d.suggested ? '<span class="badge badge-green" style="margin-left:0.35rem;">Suggested</span>' : ''}
+                    <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(d.vehicle_type || 'Rider')} &bull; Active load: ${d.active_deliveries}</div>
+                  </div>
+                `).join('')}
+              </div>`;
+            }
+
+            if (!orders.length) {
+              renderEmpty(ordersEl, 'No orders waiting for assignment', 'Confirmed/preparing orders with COD or verified payment appear here.');
+            } else {
+              ordersEl.innerHTML = `<div style="display:grid;gap:0.85rem;">
+                ${orders.map((o) => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding:0.85rem;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                    <div>
+                      <strong>${escapeHtml(o.order_number)}</strong>
+                      <span class="badge badge-orange" style="margin-left:0.35rem;">${escapeHtml(o.status)}</span>
+                      <div class="text-muted" style="font-size:0.84rem;margin-top:0.2rem;">
+                        Farm: ${escapeHtml(o.farmer?.farm_name || o.farmer?.full_name || '—')} &rarr;
+                        ${escapeHtml(o.kebele?.name || 'Chiro')} (${escapeHtml(o.delivery_address)}) &bull;
+                        Fee: ${formatEtb(o.delivery_fee)}
+                      </div>
+                    </div>
+                    <form class="assign-form" data-order="${o.id}" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                      <select class="form-control driver-select" required style="min-width:210px;">
+                        ${drivers.length
+                          ? drivers.map((d) => `<option value="${d.id}">${escapeHtml(d.full_name)} (${d.active_deliveries} active)${d.suggested ? ' ★' : ''}</option>`).join('')
+                          : '<option value="">No drivers available</option>'}
+                      </select>
+                      <button type="submit" class="btn btn-primary btn-sm" ${!drivers.length ? 'disabled' : ''}>Assign Rider</button>
+                    </form>
+                  </div>
+                `).join('')}
+              </div>`;
+
+              ordersEl.querySelectorAll('.assign-form').forEach((form) => {
+                form.addEventListener('submit', async (e) => {
+                  e.preventDefault();
+                  const driverId = form.querySelector('.driver-select').value;
+                  if (!driverId) return;
+                  const btn = form.querySelector('button[type="submit"]');
+                  btn.disabled = true;
+                  try {
+                    await assignDriverToOrder(form.dataset.order, driverId);
+                    showToast('Delivery rider assigned!');
+                    load();
+                  } catch (err) {
+                    showToast(err.message, 'error');
+                    btn.disabled = false;
+                  }
+                });
+              });
+            }
+          } catch (err) {
+            renderError(ordersEl, err.message, load);
+          }
+        };
+
+        load();
+      }
+    </script>
+  </body>
+</html>

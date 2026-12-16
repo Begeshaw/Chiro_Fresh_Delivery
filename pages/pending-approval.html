@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pending Approval — Chiro Fresh Delivery</title>
+    <link rel="stylesheet" href="../css/global.css" />
+    <link rel="stylesheet" href="../css/components.css" />
+    <link rel="stylesheet" href="../css/responsive.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="section">
+      <div class="container" style="max-width:500px;">
+        <div class="card" style="background:var(--orange-50);border-color:#fed7aa;text-align:center;">
+          <span class="badge badge-orange">Awaiting Administrator Approval</span>
+          <h1 style="margin:0.75rem 0 0.5rem;font-size:1.4rem;">Your Account Is Under Review</h1>
+          <p class="text-muted" style="font-size:0.9rem;">
+            Farmer and delivery accounts require approval by a Chiro Fresh Delivery administrator before listing products or taking deliveries.
+          </p>
+          <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;margin-top:1.25rem;">
+            <button type="button" id="refresh-btn" class="btn btn-primary btn-sm">Refresh Status</button>
+            <a id="verify-link" href="./farmer/verification.html" class="btn btn-outline btn-sm hidden">Submit Verification Docs</a>
+            <button type="button" id="logout-btn" class="btn btn-danger btn-sm">Log Out</button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer"></footer>
+
+    <script type="module">
+      import { initShell } from '../js/components/layout.js';
+      import { getCurrentProfile, getDashboardUrl, signOut } from '../js/services/authService.js';
+
+      const profile = await initShell();
+      if (!profile) window.location.replace('./login.html');
+      if (profile?.approval_status === 'approved') window.location.replace(getDashboardUrl(profile.role));
+      if (profile?.role === 'farmer') document.getElementById('verify-link').classList.remove('hidden');
+
+      document.getElementById('refresh-btn').addEventListener('click', async () => {
+        const latest = await getCurrentProfile();
+        if (latest?.approval_status === 'approved') {
+          window.location.assign(getDashboardUrl(latest.role));
+        }
+      });
+      document.getElementById('logout-btn').addEventListener('click', signOut);
+    </script>
+  </body>
+</html>
