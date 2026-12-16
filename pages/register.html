@@ -127,13 +127,19 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         errBox.classList.add('hidden');
+        const emailVal = document.getElementById('email').value.trim();
+        if (/\.(cor|con|cmo|gmial)$/i.test(emailVal)) {
+          errBox.textContent = 'Please check your email address ending (did you mean .com?).';
+          errBox.classList.remove('hidden');
+          return;
+        }
         btn.disabled = true;
         btn.textContent = 'Creating account...';
         try {
           const res = await registerAccount({
             role: roleEl.value,
             full_name: document.getElementById('full_name').value.trim(),
-            email: document.getElementById('email').value.trim(),
+            email: emailVal,
             phone: document.getElementById('phone').value.trim(),
             password: document.getElementById('password').value,
             kebele_id: kebeleSelect.value || null,

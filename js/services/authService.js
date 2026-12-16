@@ -67,7 +67,14 @@ export async function registerAccount(payload) {
         },
       },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (/rate limit/i.test(error.message)) {
+        throw new Error(
+          'Supabase Auth email confirmation limit reached. In your Supabase Dashboard open Authentication -> Sign In / Providers -> Email, turn OFF "Confirm email" and click Save (or deploy the auth-register Edge Function), then submit again.'
+        );
+      }
+      throw new Error(error.message);
+    }
 
     // Ensure profile extended fields are synced when a session is active immediately
     if (data.session) {

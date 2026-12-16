@@ -14,7 +14,11 @@ export function getLocalCart() {
 }
 
 function saveLocalCart(cart) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+  } catch {
+    // Ignore storage quota / privacy mode blocks
+  }
   window.dispatchEvent(new CustomEvent('chiro:cart-changed', { detail: cart }));
 }
 

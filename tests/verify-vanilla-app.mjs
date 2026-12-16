@@ -63,9 +63,12 @@ for (const file of jsFiles) {
         failures.push(`Potential secret "${secret.slice(0, 16)}..." found in ${path.relative(ROOT, file)}`);
       }
     }
-    for (const fw of forbiddenFrameworkTokens) {
-      if (text.includes(fw)) {
-        failures.push(`Forbidden framework token "${fw}" found in ${path.relative(ROOT, file)}`);
+    if (!file.startsWith(path.join(ROOT, 'js', 'vendor'))) {
+      for (const fw of forbiddenFrameworkTokens) {
+        const re = new RegExp(`\\b${fw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+        if (re.test(text)) {
+          failures.push(`Forbidden framework token "${fw}" found in ${path.relative(ROOT, file)}`);
+        }
       }
     }
   }

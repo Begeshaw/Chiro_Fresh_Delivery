@@ -12,13 +12,21 @@ export const LANGUAGES = [
 ];
 
 export function getLanguage() {
-  const saved = localStorage.getItem(STORAGE_KEY) || 'en';
-  return DICTS[saved] ? saved : 'en';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY) || 'en';
+    return DICTS[saved] ? saved : 'en';
+  } catch {
+    return 'en';
+  }
 }
 
 export function setLanguage(code) {
   const safe = DICTS[code] ? code : 'en';
-  localStorage.setItem(STORAGE_KEY, safe);
+  try {
+    localStorage.setItem(STORAGE_KEY, safe);
+  } catch {
+    // Ignore storage privacy restrictions
+  }
   document.documentElement.lang = safe;
   applyTranslations();
   window.dispatchEvent(new CustomEvent('chiro:lang-changed', { detail: safe }));
