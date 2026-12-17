@@ -660,6 +660,16 @@ $$;
 -- Every table has RLS enabled and explicit role-based access rules.
 -- ============================================================================
 
+-- Ensure Supabase roles have required schema & table privileges alongside RLS policies
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT ON public.kebeles, public.categories, public.products, public.feedback TO anon, authenticated;
+GRANT SELECT, UPDATE ON public.profiles, public.notifications TO authenticated;
+GRANT SELECT ON public.orders, public.order_items, public.payments, public.wallet_entries, public.deliveries, public.settlements, public.audit_logs TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.products, public.favorites TO authenticated;
+GRANT INSERT ON public.feedback TO authenticated;
+
 -- Enable RLS on all 14 tables
 ALTER TABLE public.kebeles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
@@ -1127,9 +1137,9 @@ ALTER TABLE public.order_status_history ENABLE ROW LEVEL SECURITY;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
 GRANT SELECT ON public.public_farmer_profiles, public.public_feedback TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.carts, public.cart_items TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.carts, public.cart_items, public.favorites TO authenticated;
 GRANT SELECT, INSERT ON public.farmer_verifications TO authenticated;
-GRANT SELECT ON public.order_status_history TO authenticated;
+GRANT SELECT ON public.order_status_history, public.audit_logs TO authenticated;
 
 DROP POLICY IF EXISTS "carts_customer_manage_own" ON public.carts;
 CREATE POLICY "carts_customer_manage_own" ON public.carts

@@ -50,7 +50,10 @@
                   <label class="form-label" for="p-kebele">Default Kebele</label>
                   <select id="p-kebele" class="form-control"><option value="">Select kebele</option></select>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
+                <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+                  <button type="submit" id="save-profile-btn" class="btn btn-primary btn-sm">Save Profile</button>
+                  <span id="profile-save-status" class="text-green" style="font-size:0.84rem;font-weight:700;"></span>
+                </div>
               </form>
             </div>
 
@@ -95,17 +98,35 @@
           });
         });
 
-        document.getElementById('profile-form').addEventListener('submit', async (e) => {
+        const profileForm = document.getElementById('profile-form');
+        const saveProfileBtn = document.getElementById('save-profile-btn');
+        const saveStatusEl = document.getElementById('profile-save-status');
+
+        profileForm.addEventListener('input', () => {
+          saveProfileBtn.textContent = 'Save Profile';
+          saveStatusEl.textContent = '';
+        });
+
+        profileForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          saveProfileBtn.disabled = true;
+          saveProfileBtn.textContent = 'Saving...';
+          saveStatusEl.textContent = '';
           try {
-            await updateOwnProfile({
+            const updated = await updateOwnProfile({
               full_name: document.getElementById('p-name').value.trim(),
               phone: document.getElementById('p-phone').value.trim(),
               kebele_id: kebeleSelect.value || null,
             });
+            document.getElementById('welcome-name').textContent = `Welcome, ${updated.full_name || document.getElementById('p-name').value.trim()}`;
+            saveProfileBtn.textContent = 'Saved ✓';
+            saveStatusEl.textContent = 'Profile changes saved.';
             showToast('Profile saved');
           } catch (err) {
+            saveProfileBtn.textContent = 'Save Profile';
             showToast(err.message, 'error');
+          } finally {
+            saveProfileBtn.disabled = false;
           }
         });
 
