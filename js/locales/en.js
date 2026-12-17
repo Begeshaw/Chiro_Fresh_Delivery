@@ -19,7 +19,7 @@ export default {
     badge: 'Chiro City Agricultural Fresh Delivery',
     heroTitle: 'Farm-Fresh Produce Delivered Across Chiro City.',
     heroDesc:
-      'Connect directly with verified Chiro farmers. Order fresh vegetables, fruits, herbs, and dairy, pay with Chapa (Telebirr / CBE Birr), Test Wallet, or Cash on Delivery, and track every step.',
+      'Connect directly with verified Chiro farmers. Order fresh vegetables, fruits, herbs, and dairy, pay with eBirr (*889#), Telebirr (*127#), CBE Birr (*847#), Chapa, Chiro Wallet, or Cash on Delivery, and track every step.',
     shopNow: 'Shop Now',
     exploreProducts: 'Explore Products',
     categoriesTitle: 'Fresh Produce Categories',

@@ -31,13 +31,18 @@ export async function getOrderDetail(orderId) {
       .eq('id', orderId)
       .single();
     if (error || !data) throw new Error(error?.message || 'Order not found');
-    const { data: farmer } = await supabase
-      .from('public_farmer_profiles')
-      .select('*')
-      .eq('id', data.farmer_id)
-      .maybeSingle()
-      .catch(() => ({ data: null }));
-    return { ...data, farmer: farmer || null };
+    let farmer = null;
+    try {
+      const { data: farmerRow } = await supabase
+        .from('public_farmer_profiles')
+        .select('*')
+        .eq('id', data.farmer_id)
+        .maybeSingle();
+      farmer = farmerRow || null;
+    } catch {
+      farmer = null;
+    }
+    return { ...data, farmer };
   }
 }
 

@@ -20,7 +20,7 @@ export default {
     badge: 'Geejjiba Oomisha Qonnaa Haaraa Magaalaa Ciroo',
     heroTitle: 'Oomisha Haaraa Qonnaa irraa Gara Balbala Keessaniitti.',
     heroDesc:
-      'Qonnaan bultoota Ciroo mirkanaa’an waliin kallattiin wal qunnamaa. Kuduraa fi fuduraa haaraa ajajaa, Chapa, Kiisha Yaalii ykn yeroo qaqqabu kaffalaa.',
+      'Qonnaan bultoota Ciroo mirkanaa’an waliin kallattiin wal qunnamaa. Kuduraa fi fuduraa haaraa ajajaa; eBirr (*889#), Telebirr, CBE Birr, Chapa, Kiisha Ciroo ykn yeroo qaqqabu kaffalaa.',
     shopNow: 'Amma Biti',
     exploreProducts: 'Oomisha Ilaali',
     categoriesTitle: 'Ramaddii Oomishaalee',
