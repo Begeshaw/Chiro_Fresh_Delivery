@@ -1447,6 +1447,241 @@ GRANT EXECUTE ON FUNCTION public.place_customer_order_rpc(uuid, text, text, text
 REVOKE ALL ON FUNCTION public.complete_mobile_payment_rpc(uuid, text, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.complete_mobile_payment_rpc(uuid, text, text, text) TO authenticated, service_role;
 
+-- 9. Delivery Assignment, Rider Actions, Farmer/Customer Workflow & Wallet RPCs
+CREATE OR REPLACE FUNCTION public.assign_driver_rpc(p_order_id uuid, p_driver_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_admin_id uuid := auth.uid();
+  v_order public.orders%ROWTYPE;
+  v_driver public.profiles%ROWTYPE;
+  v_delivery public.deliveries%ROWTYPE;
+BEGIN
+  IF v_admin_id IS NULL OR NOT public.is_admin(v_admin_id) THEN
+    RAISE EXCEPTION 'Administrator required';
+  END IF;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Order not found'; END IF;
+  IF v_order.status NOT IN ('confirmed', 'preparing') THEN
+    RAISE EXCEPTION 'Only confirmed or preparing orders can be assigned';
+  END IF;
+  IF v_order.payment_method <> 'cod' AND v_order.payment_status <> 'paid' THEN
+    RAISE EXCEPTION 'Prepaid payment must succeed before assigning a driver';
+  END IF;
+
+  SELECT * INTO v_driver FROM public.profiles WHERE id = p_driver_id;
+  IF NOT FOUND OR v_driver.role <> 'delivery' OR v_driver.approval_status <> 'approved' THEN
+    RAISE EXCEPTION 'Selected driver is not an approved delivery account';
+  END IF;
+
+  INSERT INTO public.deliveries (order_id, driver_id, assigned_by, status, driver_earning)
+  VALUES (v_order.id, v_driver.id, v_admin_id, 'assigned', v_order.delivery_fee)
+  RETURNING * INTO v_delivery;
+
+  UPDATE public.orders SET status = 'assigned' WHERE id = v_order.id RETURNING * INTO v_order;
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+  VALUES
+    (v_driver.id, 'New delivery assigned', 'Order ' || v_order.order_number || ' assigned (' || v_order.delivery_address || ').', 'delivery', v_order.id),
+    (v_order.customer_id, 'Driver assigned', v_driver.full_name || ' will deliver order ' || v_order.order_number || '.', 'delivery', v_order.id);
+
+  RETURN jsonb_build_object('delivery', to_jsonb(v_delivery), 'order', to_jsonb(v_order));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.driver_delivery_action_rpc(
+  p_action text,
+  p_order_id uuid,
+  p_delivery_code text DEFAULT NULL,
+  p_failure_reason text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_driver_id uuid := auth.uid();
+  v_delivery public.deliveries%ROWTYPE;
+  v_order public.orders%ROWTYPE;
+  v_now timestamptz := now();
+BEGIN
+  IF v_driver_id IS NULL OR NOT public.is_approved_role(v_driver_id, 'delivery') THEN
+    RAISE EXCEPTION 'Approved delivery account required';
+  END IF;
+
+  SELECT * INTO v_delivery FROM public.deliveries WHERE order_id = p_order_id;
+  IF NOT FOUND OR v_delivery.driver_id <> v_driver_id THEN
+    RAISE EXCEPTION 'Delivery assignment not found';
+  END IF;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Order not found'; END IF;
+
+  IF p_action = 'pickup' THEN
+    IF v_delivery.status <> 'assigned' THEN RAISE EXCEPTION 'Order must be assigned first'; END IF;
+    UPDATE public.orders SET status = 'picked_up' WHERE id = v_order.id RETURNING * INTO v_order;
+    UPDATE public.deliveries SET status = 'picked_up', picked_up_at = v_now WHERE id = v_delivery.id RETURNING * INTO v_delivery;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.customer_id, 'Order picked up', 'Order ' || v_order.order_number || ' has been picked up.', 'delivery', v_order.id);
+  ELSIF p_action = 'out_for_delivery' THEN
+    UPDATE public.orders SET status = 'out_for_delivery' WHERE id = v_order.id RETURNING * INTO v_order;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.customer_id, 'Out for delivery', 'Order ' || v_order.order_number || ' is on the way! Keep your 6-digit code ready.', 'delivery', v_order.id);
+  ELSIF p_action = 'deliver' THEN
+    IF v_order.status NOT IN ('picked_up', 'out_for_delivery') THEN
+      RAISE EXCEPTION 'Order must be picked up before completing delivery';
+    END IF;
+    IF v_order.delivery_code <> trim(COALESCE(p_delivery_code, '')) THEN
+      RAISE EXCEPTION 'Incorrect 6-digit delivery code';
+    END IF;
+    UPDATE public.orders
+    SET status = 'delivered',
+        delivered_at = v_now,
+        payment_status = CASE WHEN payment_method = 'cod' AND payment_status = 'unpaid' THEN 'paid' ELSE payment_status END
+    WHERE id = v_order.id
+    RETURNING * INTO v_order;
+    UPDATE public.deliveries SET status = 'delivered', delivered_at = v_now WHERE id = v_delivery.id RETURNING * INTO v_delivery;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES
+      (v_order.customer_id, 'Order delivered', 'Order ' || v_order.order_number || ' delivered. Thank you!', 'delivery', v_order.id),
+      (v_order.farmer_id, 'Order delivered', 'Order ' || v_order.order_number || ' was delivered to the customer.', 'delivery', v_order.id);
+  ELSIF p_action = 'fail' THEN
+    IF char_length(trim(COALESCE(p_failure_reason, ''))) < 3 THEN
+      RAISE EXCEPTION 'Failure reason is required';
+    END IF;
+    UPDATE public.orders SET status = 'failed' WHERE id = v_order.id RETURNING * INTO v_order;
+    UPDATE public.deliveries SET status = 'failed', failed_at = v_now, failure_reason = trim(p_failure_reason) WHERE id = v_delivery.id RETURNING * INTO v_delivery;
+    PERFORM public.restore_order_stock(v_order.id);
+    IF v_order.payment_status = 'paid' THEN
+      PERFORM public.record_wallet_entry(v_order.customer_id, v_order.id, 'refund', v_order.total_amount, 'FAIL-REFUND-' || v_order.order_number, 'Refund for failed delivery ' || v_order.order_number);
+      UPDATE public.orders SET payment_status = 'refunded' WHERE id = v_order.id RETURNING * INTO v_order;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Unsupported driver action';
+  END IF;
+
+  RETURN jsonb_build_object('delivery', to_jsonb(v_delivery), 'order', to_jsonb(v_order));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.order_workflow_action_rpc(p_action text, p_order_id uuid, p_reason text DEFAULT NULL)
+RETURNS public.orders
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_order public.orders%ROWTYPE;
+  v_restore boolean := false;
+BEGIN
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Order not found'; END IF;
+
+  IF p_action = 'farmer_confirm' THEN
+    IF NOT public.is_approved_role(v_user_id, 'farmer') THEN RAISE EXCEPTION 'Approved farmer required'; END IF;
+    v_order := public.confirm_order_and_reserve_stock(p_order_id, v_user_id);
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.customer_id, 'Order confirmed', 'Order ' || v_order.order_number || ' confirmed by the farmer.', 'order', v_order.id);
+    RETURN v_order;
+  ELSIF p_action = 'farmer_preparing' THEN
+    IF v_order.farmer_id <> v_user_id OR v_order.status <> 'confirmed' THEN RAISE EXCEPTION 'Cannot mark preparing'; END IF;
+    UPDATE public.orders SET status = 'preparing' WHERE id = v_order.id RETURNING * INTO v_order;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.customer_id, 'Order being prepared', 'Farmer is packing order ' || v_order.order_number || '.', 'order', v_order.id);
+    RETURN v_order;
+  ELSIF p_action = 'farmer_reject' THEN
+    IF v_order.farmer_id <> v_user_id OR v_order.status <> 'pending' THEN RAISE EXCEPTION 'Only pending orders can be rejected'; END IF;
+    UPDATE public.orders SET status = 'rejected', rejection_reason = COALESCE(NULLIF(trim(p_reason), ''), 'Rejected by farmer') WHERE id = v_order.id RETURNING * INTO v_order;
+    IF v_order.payment_status = 'paid' THEN
+      PERFORM public.record_wallet_entry(v_order.customer_id, v_order.id, 'refund', v_order.total_amount, 'REJ-REFUND-' || v_order.order_number, 'Refund for rejected order ' || v_order.order_number);
+      UPDATE public.orders SET payment_status = 'refunded' WHERE id = v_order.id RETURNING * INTO v_order;
+    END IF;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.customer_id, 'Order rejected', 'Order ' || v_order.order_number || ': ' || v_order.rejection_reason, 'order', v_order.id);
+    RETURN v_order;
+  ELSIF p_action = 'cancel' THEN
+    IF v_order.customer_id <> v_user_id THEN RAISE EXCEPTION 'Forbidden'; END IF;
+    IF v_order.status NOT IN ('pending', 'confirmed', 'preparing', 'assigned') THEN
+      RAISE EXCEPTION 'Orders with status % cannot be cancelled', v_order.status;
+    END IF;
+    v_restore := v_order.status IN ('confirmed', 'preparing', 'assigned');
+    UPDATE public.orders
+    SET status = 'cancelled', cancellation_reason = COALESCE(NULLIF(trim(p_reason), ''), 'Cancelled by customer'), cancelled_at = now()
+    WHERE id = v_order.id RETURNING * INTO v_order;
+    IF v_restore THEN PERFORM public.restore_order_stock(v_order.id); END IF;
+    IF v_order.payment_status = 'paid' THEN
+      PERFORM public.record_wallet_entry(v_order.customer_id, v_order.id, 'refund', v_order.total_amount, 'REFUND-' || v_order.order_number, 'Refund for cancelled order ' || v_order.order_number);
+      UPDATE public.orders SET payment_status = 'refunded' WHERE id = v_order.id RETURNING * INTO v_order;
+    END IF;
+    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+    VALUES (v_order.farmer_id, 'Order cancelled', 'Order ' || v_order.order_number || ' was cancelled by customer.', 'order', v_order.id);
+    RETURN v_order;
+  ELSE
+    RAISE EXCEPTION 'Unsupported order workflow action';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.wallet_action_rpc(
+  p_action text,
+  p_amount numeric DEFAULT NULL,
+  p_order_id uuid DEFAULT NULL,
+  p_idempotency_key text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_entry public.wallet_entries%ROWTYPE;
+  v_order public.orders%ROWTYPE;
+  v_tx_ref text;
+BEGIN
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  IF p_action = 'wallet_topup' THEN
+    IF p_amount IS NULL OR p_amount <= 0 OR p_amount > 10000 THEN
+      RAISE EXCEPTION 'Top-up amount must be between 1 and 10,000 ETB';
+    END IF;
+    v_tx_ref := 'TOPUP-' || COALESCE(NULLIF(p_idempotency_key, ''), gen_random_uuid()::text);
+    v_entry := public.record_wallet_entry(v_user_id, NULL, 'topup', p_amount, v_tx_ref, 'Test-mode wallet top-up');
+    RETURN jsonb_build_object('entry', to_jsonb(v_entry), 'balance', v_entry.balance_after);
+  ELSIF p_action = 'wallet_pay' THEN
+    SELECT * INTO v_order FROM public.orders WHERE id = p_order_id AND customer_id = v_user_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Order not found'; END IF;
+    IF v_order.payment_status = 'paid' THEN RETURN jsonb_build_object('order', to_jsonb(v_order)); END IF;
+    v_tx_ref := 'WAL-' || COALESCE(NULLIF(p_idempotency_key, ''), gen_random_uuid()::text);
+    v_entry := public.record_wallet_entry(v_user_id, v_order.id, 'debit', v_order.total_amount, v_tx_ref, 'Wallet payment for order ' || v_order.order_number);
+    INSERT INTO public.payments (order_id, user_id, provider, tx_ref, amount, currency, status, verified_at)
+    VALUES (v_order.id, v_user_id, 'wallet', v_tx_ref, v_order.total_amount, 'ETB', 'success', now());
+    UPDATE public.orders SET payment_status = 'paid' WHERE id = v_order.id RETURNING * INTO v_order;
+    RETURN jsonb_build_object('order', to_jsonb(v_order), 'wallet_entry', to_jsonb(v_entry));
+  ELSE
+    RAISE EXCEPTION 'Unsupported wallet action';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.assign_driver_rpc(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assign_driver_rpc(uuid, uuid) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.driver_delivery_action_rpc(text, uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.driver_delivery_action_rpc(text, uuid, text, text) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.order_workflow_action_rpc(text, uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.order_workflow_action_rpc(text, uuid, text) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.wallet_action_rpc(text, numeric, uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.wallet_action_rpc(text, numeric, uuid, text) TO authenticated, service_role;
+
 
 -- ============================================================================
 

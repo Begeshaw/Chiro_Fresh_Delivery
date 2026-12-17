@@ -41,26 +41,56 @@ export async function getOrderDetail(orderId) {
   }
 }
 
-export async function cancelCustomerOrder(orderId, reason) {
-  return callEdgeFunction('orders', {
-    method: 'POST',
-    body: { action: 'cancel', order_id: orderId, reason },
+async function orderActionFallback(action, orderId, reason = null) {
+  const { data, error } = await supabase.rpc('order_workflow_action_rpc', {
+    p_action: action,
+    p_order_id: orderId,
+    p_reason: reason,
   });
+  if (error) throw new Error(error.message);
+  return { order: data };
+}
+
+export async function cancelCustomerOrder(orderId, reason) {
+  try {
+    return await callEdgeFunction('orders', {
+      method: 'POST',
+      body: { action: 'cancel', order_id: orderId, reason },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    return orderActionFallback('cancel', orderId, reason);
+  }
 }
 
 export async function farmerConfirmOrder(orderId) {
-  return callEdgeFunction('orders', { method: 'POST', body: { action: 'farmer_confirm', order_id: orderId } });
+  try {
+    return await callEdgeFunction('orders', { method: 'POST', body: { action: 'farmer_confirm', order_id: orderId } });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    return orderActionFallback('farmer_confirm', orderId);
+  }
 }
 
 export async function farmerMarkPreparing(orderId) {
-  return callEdgeFunction('orders', { method: 'POST', body: { action: 'farmer_preparing', order_id: orderId } });
+  try {
+    return await callEdgeFunction('orders', { method: 'POST', body: { action: 'farmer_preparing', order_id: orderId } });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    return orderActionFallback('farmer_preparing', orderId);
+  }
 }
 
 export async function farmerRejectOrder(orderId, rejectionReason) {
-  return callEdgeFunction('orders', {
-    method: 'POST',
-    body: { action: 'farmer_reject', order_id: orderId, rejection_reason: rejectionReason },
-  });
+  try {
+    return await callEdgeFunction('orders', {
+      method: 'POST',
+      body: { action: 'farmer_reject', order_id: orderId, rejection_reason: rejectionReason },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    return orderActionFallback('farmer_reject', orderId, rejectionReason);
+  }
 }
 
 export async function listCustomerOrders(customerId) {

@@ -65,8 +65,11 @@
           renderLoading(driversEl);
           renderLoading(ordersEl);
           try {
-            const [drivers, orders] = await Promise.all([getSuggestedDrivers(), adminListReadyOrders()]);
-            if (!drivers.length) {
+            const [driversRes, ordersRes] = await Promise.allSettled([getSuggestedDrivers(), adminListReadyOrders()]);
+            const drivers = driversRes.status === 'fulfilled' ? driversRes.value : [];
+            if (driversRes.status === 'rejected') {
+              renderError(driversEl, driversRes.reason?.message || 'Failed to load drivers', load);
+            } else if (!drivers.length) {
               renderEmpty(driversEl, 'No available approved riders', 'Approve a delivery account and ensure rider availability is toggled on.');
             } else {
               driversEl.innerHTML = `<div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
@@ -80,6 +83,11 @@
               </div>`;
             }
 
+            if (ordersRes.status === 'rejected') {
+              renderError(ordersEl, ordersRes.reason?.message || 'Failed to load ready orders', load);
+              return;
+            }
+            const orders = ordersRes.value;
             if (!orders.length) {
               renderEmpty(ordersEl, 'No orders waiting for assignment', 'Confirmed/preparing orders with COD or verified payment appear here.');
             } else {

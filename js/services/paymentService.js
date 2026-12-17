@@ -14,17 +14,41 @@ export async function getWalletData(userId) {
 }
 
 export async function topupTestWallet(amount, idempotencyKey) {
-  return callEdgeFunction('payments', {
-    method: 'POST',
-    body: { action: 'wallet_topup', amount: Number(amount), idempotency_key: idempotencyKey },
-  });
+  try {
+    return await callEdgeFunction('payments', {
+      method: 'POST',
+      body: { action: 'wallet_topup', amount: Number(amount), idempotency_key: idempotencyKey },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    const { data, error } = await supabase.rpc('wallet_action_rpc', {
+      p_action: 'wallet_topup',
+      p_amount: Number(amount),
+      p_order_id: null,
+      p_idempotency_key: idempotencyKey,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  }
 }
 
 export async function payOrderWithWallet(orderId, idempotencyKey) {
-  return callEdgeFunction('payments', {
-    method: 'POST',
-    body: { action: 'wallet_pay', order_id: orderId, idempotency_key: idempotencyKey },
-  });
+  try {
+    return await callEdgeFunction('payments', {
+      method: 'POST',
+      body: { action: 'wallet_pay', order_id: orderId, idempotency_key: idempotencyKey },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    const { data, error } = await supabase.rpc('wallet_action_rpc', {
+      p_action: 'wallet_pay',
+      p_amount: null,
+      p_order_id: orderId,
+      p_idempotency_key: idempotencyKey,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  }
 }
 
 export async function initializeChapaPayment(orderId, phoneNumber) {
