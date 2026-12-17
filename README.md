@@ -13,7 +13,7 @@ A pure **HTML5, CSS3, and Vanilla JavaScript (ES6+ ES Modules)** agricultural e-
 - **Database, Auth, Storage & Realtime:** Supabase PostgreSQL with Row Level Security (RLS), Supabase Auth, Supabase Storage (`product-images` public bucket + `verification-docs` private bucket), and Supabase Realtime notifications.
 - **Server-Side Business Logic (`supabase/functions/`):** Supabase Deno Edge Functions (`auth-register`, `orders`, `deliveries`, `payments`, `admin-ops`) using `SUPABASE_SERVICE_ROLE_KEY` exclusively server-side.
 - **Multilingual UI (`js/locales/`):** English (`en`), Afaan Oromo (`om`), and Amharic (`am`) persisted across sessions.
-- **Payments (`supabase/functions/payments/`):** Cash on Delivery (COD), Internal Test Wallet Ledger, and Sandbox Checkout (Chapa / Telebirr / CBE Birr sandbox mode).
+- **Payments (`supabase/functions/payments/`):** Cash on Delivery (COD), Chiro Fresh Wallet Ledger, eBirr (`*889#`), Telebirr (`*127#`), CBE Birr (`*847#`), and Chapa Gateway.
 
 ---
 
@@ -42,8 +42,8 @@ Chiro_Fresh_Delivery/
 ├── supabase/
 │   ├── migrations/             # 0001_initial_schema.sql ... 0005_prompt_extensions.sql
 │   ├── functions/              # _shared, auth-register, orders, deliveries, payments, admin-ops
-│   ├── ALL_IN_ONE_SETUP.sql    # Consolidated schema + RLS + extensions + sample seed
-│   └── seed.sql                # Sample Chiro kebeles, categories, users, and harvests
+│   ├── ALL_IN_ONE_SETUP.sql    # Consolidated schema + RLS + extensions + Chiro zones seed
+│   └── seed.sql                # Initial Chiro City kebeles and produce categories
 ├── scripts/serve.mjs           # Zero-dependency local static HTTP server
 ├── tests/                      # verify-vanilla-app.mjs + rls-live-check.mjs
 └── netlify.toml                # Netlify static publish & security headers
@@ -98,16 +98,7 @@ Chiro_Fresh_Delivery/
 
 ---
 
-## Sample Development Accounts (`supabase/seed.sql`)
+## Account Registration & Role Provisioning
 
-All `[SAMPLE DATA]` accounts share password `SamplePass123!`:
-
-| Role | Email | Approval |
-| :--- | :--- | :--- |
-| Administrator | `admin.sample@chirofresh.local` | Approved |
-| Farmer 1 | `farmer1.sample@chirofresh.local` | Approved |
-| Farmer 2 | `farmer2.sample@chirofresh.local` | Approved |
-| Delivery Rider | `driver1.sample@chirofresh.local` | Approved |
-| Customer | `customer1.sample@chirofresh.local` | Approved (500 ETB test wallet) |
-
-> **Security Reminder:** Delete or rotate all `[SAMPLE DATA]` users and test balances before launching in production.
+- **Customers, Farmers & Delivery Riders:** Self-register through `pages/register.html`. Customer accounts activate immediately; Farmer and Delivery Rider accounts require approval by an Administrator in `pages/admin/users.html` or `pages/admin/farmers.html`.
+- **Administrators:** Public self-registration for `admin` is blocked at both client and database/Edge Function levels. Provision administrators directly in **Supabase Dashboard -> Authentication -> Users** and promote `public.profiles.role = 'admin'`, `approval_status = 'approved'`.

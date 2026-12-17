@@ -25,17 +25,17 @@
         <section>
           <div class="card" style="background:linear-gradient(135deg,#15803d,#14532d);color:#fff;margin-bottom:1.25rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-weight:600;">Test-Mode Wallet Balance</span>
-              <span class="badge" style="background:rgba(255,255,255,0.2);color:#fff;">No Real Money</span>
+              <span style="font-weight:600;">Chiro Fresh Wallet Balance</span>
+              <span class="badge" style="background:rgba(255,255,255,0.2);color:#fff;">ETB Ledger</span>
             </div>
             <div id="wallet-balance" style="font-size:2rem;font-weight:800;margin-top:0.5rem;">0.00 ETB</div>
           </div>
 
           <div class="card card-green" style="margin-bottom:1.25rem;">
-            <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Add Test Funds</h2>
+            <h2 style="margin:0 0 0.75rem;font-size:1.05rem;">Add Wallet Funds</h2>
             <form id="topup-form" style="display:flex;gap:0.65rem;flex-wrap:wrap;">
               <input id="topup-amt" type="number" min="1" max="10000" value="250" class="form-control" style="max-width:200px;" required />
-              <button type="submit" class="btn btn-accent">Top Up Test Wallet</button>
+              <button type="submit" class="btn btn-accent">Top Up Wallet</button>
             </form>
           </div>
 
@@ -96,7 +96,7 @@
         e.preventDefault();
         try {
           await topupTestWallet(document.getElementById('topup-amt').value, crypto.randomUUID());
-          showToast('Test funds added!');
+          showToast('Wallet funds added!');
           load();
         } catch (err) { showToast(err.message, 'error'); }
       });

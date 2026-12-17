@@ -44,8 +44,8 @@
                 <option value="ebirr">eBirr (*889# USSD Mobile Money)</option>
                 <option value="telebirr">Telebirr (*127# / Telebirr App)</option>
                 <option value="cbe_birr">CBE Birr (*847# USSD Banking)</option>
-                <option value="chapa">Chapa Sandbox (Bank / Card / Mobile)</option>
-                <option value="wallet">Internal Test Wallet (ETB Balance)</option>
+                <option value="chapa">Chapa (Telebirr / CBE Birr / Bank / Card)</option>
+                <option value="wallet">Chiro Fresh Wallet (ETB Balance)</option>
                 <option value="cod">Cash on Delivery (Pay Rider at Door)</option>
               </select>
               <div id="pay-method-hint" class="text-muted" style="font-size:0.8rem;margin-top:0.35rem;">
@@ -93,8 +93,8 @@
         ebirr: 'Proceed to eBirr (*889#) USSD payment confirmation with your calculated ETB total.',
         telebirr: 'Proceed to Telebirr (*127#) mobile money prompt with your calculated ETB total.',
         cbe_birr: 'Proceed to CBE Birr (*847#) USSD payment screen with your calculated ETB total.',
-        chapa: 'Proceed to Chapa Sandbox Checkout (Telebirr / CBE Birr / Cards).',
-        wallet: 'Pays instantly from your internal Test Wallet ETB balance.',
+        chapa: 'Proceed to Chapa Checkout (Telebirr / CBE Birr / Bank / Cards).',
+        wallet: 'Pays instantly from your Chiro Fresh Wallet ETB balance.',
         cod: 'Confirm order now and pay cash directly to the Chiro delivery rider.',
       };
 
@@ -234,7 +234,7 @@
           if (['ebirr', 'telebirr', 'cbe_birr', 'chapa'].includes(method)) {
             window.location.assign(`./pay.html?order_id=${encodeURIComponent(res.order.id)}&method=${encodeURIComponent(method)}`);
           } else {
-            showToast(method === 'wallet' ? 'Order placed & paid from Test Wallet!' : 'Cash on Delivery order placed!');
+            showToast(method === 'wallet' ? 'Order placed & paid from Wallet!' : 'Cash on Delivery order placed!');
             window.location.assign(`./order-detail.html?id=${encodeURIComponent(res.order.id)}`);
           }
         } catch (err) {

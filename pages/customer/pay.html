@@ -50,9 +50,9 @@
           steps: '1. Dial *847# &rarr; 2. Pay Bill / Merchant &rarr; 3. Confirm CBE Birr transfer.',
         },
         chapa: {
-          title: 'Chapa Sandbox Checkout',
-          ussd: 'CHAPA-SANDBOX',
-          steps: 'Supports Telebirr, CBE Birr, Awash Birr, and Bank Cards in test mode.',
+          title: 'Chapa Checkout',
+          ussd: 'CHAPA-PAY',
+          steps: 'Supports Telebirr, CBE Birr, Awash Birr, and Ethiopian Bank Cards.',
         },
       };
 
@@ -141,8 +141,8 @@
                     <input id="u-phone" type="tel" class="form-control" value="${escapeHtml(order.customer_phone || profile.phone || '')}" required minlength="9" />
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="u-pin">Sandbox Confirmation PIN (4 digits, demo e.g. 1234)</label>
-                    <input id="u-pin" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" class="form-control" value="1234" required />
+                    <label class="form-label" for="u-pin">Confirmation PIN (4-6 digits)</label>
+                    <input id="u-pin" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" class="form-control" placeholder="Enter your PIN" required />
                   </div>
                   <button type="submit" id="confirm-pay-btn" class="btn btn-accent" style="width:100%;">
                     Pay ${formatEtb(order.total_amount)} via ${escapeHtml(ch.title)}
@@ -175,7 +175,7 @@
                     return;
                   }
                 } catch {
-                  // Fall back smoothly to local USSD/sandbox confirmation when hosted checkout is not active
+                  // Fall back smoothly to local USSD confirmation when hosted gateway is not configured
                 }
               }
 

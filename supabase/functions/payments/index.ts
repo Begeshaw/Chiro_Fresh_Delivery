@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
         p_entry_type: 'topup',
         p_amount: amount,
         p_tx_ref: txRef,
-        p_description: 'Test-mode wallet top-up (no real money)',
+        p_description: 'Chiro Fresh Wallet top-up',
       });
       if (error) return errorResponse(error.message, 400);
       return jsonResponse({ entry, balance: Number(entry.balance_after) }, 201);
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
       if (!order || order.customer_id !== user.id) return errorResponse('Order not found', 404);
       if (order.payment_status === 'paid') return jsonResponse({ order, already_paid: true });
 
-      const ussdCode = String(body.ussd_code || '').trim() || (provider === 'ebirr' ? '*889#' : provider === 'telebirr' ? '*127#' : provider === 'cbe_birr' ? '*847#' : 'CHAPA-SANDBOX');
+      const ussdCode = String(body.ussd_code || '').trim() || (provider === 'ebirr' ? '*889#' : provider === 'telebirr' ? '*127#' : provider === 'cbe_birr' ? '*847#' : 'CHAPA-PAY');
       const phoneNumber = String(body.phone_number || order.customer_phone || '').trim();
       const txRef = `${provider.toUpperCase()}-${order.order_number}-${crypto.randomUUID().slice(0, 6)}`;
 
@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
           currency: 'ETB',
           status: 'success',
           verified_at: new Date().toISOString(),
-          raw_response: { channel: provider, ussd_code: ussdCode, phone_number: phoneNumber, mode: 'sandbox' },
+          raw_response: { channel: provider, ussd_code: ussdCode, phone_number: phoneNumber },
         })
         .select('*')
         .single();

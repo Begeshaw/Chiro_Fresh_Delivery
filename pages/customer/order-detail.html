@@ -108,14 +108,14 @@
 
               ${
                 canPay && order.payment_method === 'wallet'
-                  ? `<div class="no-print"><button type="button" id="pay-wallet-btn" class="btn btn-primary" style="width:100%;">Pay from Test Wallet</button></div>`
+                  ? `<div class="no-print"><button type="button" id="pay-wallet-btn" class="btn btn-primary" style="width:100%;">Pay from Wallet</button></div>`
                   : ''
               }
 
               ${
                 canPay && ['chapa', 'ebirr', 'telebirr', 'cbe_birr'].includes(order.payment_method)
                   ? `<div class="card no-print" style="background:var(--green-50);">
-                      <p style="margin:0 0 0.6rem;font-size:0.84rem;">Pay via Ethiopian Mobile Money / USSD: <strong>eBirr (*889#)</strong>, <strong>Telebirr (*127#)</strong>, <strong>CBE Birr (*847#)</strong>, or <strong>Chapa Sandbox</strong>.</p>
+                      <p style="margin:0 0 0.6rem;font-size:0.84rem;">Pay via Ethiopian Mobile Money / USSD: <strong>eBirr (*889#)</strong>, <strong>Telebirr (*127#)</strong>, <strong>CBE Birr (*847#)</strong>, or <strong>Chapa</strong>.</p>
                       <a href="./pay.html?order_id=${encodeURIComponent(order.id)}&method=${encodeURIComponent(order.payment_method)}" class="btn btn-accent" style="width:100%;">Calculate &amp; Pay ${formatEtb(order.total_amount)} (${escapeHtml(order.payment_method.toUpperCase())})</a>
                     </div>`
                   : ''
@@ -153,7 +153,7 @@
           document.getElementById('pay-wallet-btn')?.addEventListener('click', async () => {
             try {
               await payOrderWithWallet(order.id, crypto.randomUUID());
-              showToast('Paid with Test Wallet!');
+              showToast('Paid with Wallet!');
               load();
             } catch (err) { showToast(err.message, 'error'); }
           });

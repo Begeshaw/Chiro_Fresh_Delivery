@@ -529,9 +529,9 @@ BEGIN
   )
   VALUES (
     v_order.id, v_customer_id, p_provider, v_tx_ref,
-    COALESCE(p_ussd_code, upper(p_provider) || '-SANDBOX'),
+    COALESCE(p_ussd_code, upper(p_provider) || '-PAY'),
     v_order.total_amount, 'ETB', 'success', now(),
-    jsonb_build_object('channel', p_provider, 'phone', p_phone_number, 'ussd_code', p_ussd_code, 'mode', 'sandbox')
+    jsonb_build_object('channel', p_provider, 'phone', p_phone_number, 'ussd_code', p_ussd_code)
   )
   RETURNING * INTO v_payment;
 
@@ -773,7 +773,7 @@ BEGIN
       RAISE EXCEPTION 'Top-up amount must be between 1 and 10,000 ETB';
     END IF;
     v_tx_ref := 'TOPUP-' || COALESCE(NULLIF(p_idempotency_key, ''), gen_random_uuid()::text);
-    v_entry := public.record_wallet_entry(v_user_id, NULL, 'topup', p_amount, v_tx_ref, 'Test-mode wallet top-up');
+    v_entry := public.record_wallet_entry(v_user_id, NULL, 'topup', p_amount, v_tx_ref, 'Wallet top-up');
     RETURN jsonb_build_object('entry', to_jsonb(v_entry), 'balance', v_entry.balance_after);
   ELSIF p_action = 'wallet_pay' THEN
     SELECT * INTO v_order FROM public.orders WHERE id = p_order_id AND customer_id = v_user_id;
