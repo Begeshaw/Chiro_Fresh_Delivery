@@ -4,7 +4,7 @@ import { renderEmpty, renderError, renderLoading } from './components/states.js'
 import { getLanguage } from './services/i18n.js';
 import { listFavoriteIds } from './services/orderService.js';
 import { listActiveCategories, listPublicFeedback, listPublicProducts } from './services/productService.js';
-import { escapeHtml, getLocalizedName } from './utils/formatters.js';
+import { escapeHtml, getCategoryImage, getLocalizedName } from './utils/formatters.js';
 
 async function initHome() {
   const profile = await initShell();
@@ -25,9 +25,10 @@ async function initHome() {
       catBox.innerHTML = cats
         .map(
           (c) => `
-          <a href="./pages/products.html?category=${encodeURIComponent(c.id)}" class="card card-green" style="display:block;text-align:center;font-weight:700;">
-            <span class="badge badge-green" style="margin-bottom:0.4rem;">Fresh</span>
-            <div style="font-size:1rem;color:#0f172a;">${escapeHtml(getLocalizedName(c, lang))}</div>
+          <a href="./pages/products.html?category=${encodeURIComponent(c.id)}" class="card card-green" style="display:block;text-align:center;font-weight:700;padding:0.75rem;">
+            <img src="${escapeHtml(getCategoryImage(c.slug, './'))}" alt="${escapeHtml(getLocalizedName(c, lang))}" loading="lazy"
+              style="width:100%;height:110px;object-fit:cover;border-radius:10px;margin-bottom:0.6rem;" />
+            <div style="font-size:0.98rem;color:#0f172a;">${escapeHtml(getLocalizedName(c, lang))}</div>
           </a>
         `
         )

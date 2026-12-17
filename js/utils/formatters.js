@@ -36,3 +36,33 @@ export function getLocalizedName(item, lang) {
   if (lang === 'am' && item.name_am) return item.name_am;
   return item.name || '';
 }
+
+const CATEGORY_IMAGES = {
+  vegetables: 'assets/images/products/tomatoes.jpg',
+  fruits: 'assets/images/products/mangoes.jpg',
+  'grains-pulses': 'assets/images/products/grains.jpg',
+  'herbs-spices': 'assets/images/products/green-chili.jpg',
+  'dairy-eggs': 'assets/images/products/eggs.jpg',
+};
+
+export function getCategoryImage(slug, base = './') {
+  const rel = CATEGORY_IMAGES[slug] || 'assets/images/hero-produce.jpg';
+  return `${base}${rel}`;
+}
+
+export function getProductImageUrl(product, base = './') {
+  if (product?.image_url) return product.image_url;
+  const name = String(product?.name || '').toLowerCase();
+  if (name.includes('tomato')) return `${base}assets/images/products/tomatoes.jpg`;
+  if (name.includes('onion')) return `${base}assets/images/products/onions.jpg`;
+  if (name.includes('chili') || name.includes('qarya') || name.includes('pepper')) {
+    return `${base}assets/images/products/green-chili.jpg`;
+  }
+  if (name.includes('mango')) return `${base}assets/images/products/mangoes.jpg`;
+  if (name.includes('papaya')) return `${base}assets/images/products/papaya.jpg`;
+  if (name.includes('egg')) return `${base}assets/images/products/eggs.jpg`;
+  if (product?.category?.slug && CATEGORY_IMAGES[product.category.slug]) {
+    return `${base}${CATEGORY_IMAGES[product.category.slug]}`;
+  }
+  return `${base}assets/images/hero-produce.jpg`;
+}

@@ -1,9 +1,8 @@
 import { addToCart, replaceCartWithProduct } from '../services/cartService.js';
 import { getLanguage, t } from '../services/i18n.js';
 import { toggleFavorite } from '../services/orderService.js';
-import { escapeHtml, formatEtb, getBasePath, getLocalizedName } from '../utils/formatters.js';
+import { escapeHtml, formatEtb, getBasePath, getLocalizedName, getProductImageUrl } from '../utils/formatters.js';
 import { getFreshnessInfo } from '../utils/freshness.js';
-import { icon } from './icons.js';
 import { confirmDialog, showToast } from './toast.js';
 
 export function renderProductCard(product, { profile = null, favoriteIds = new Set(), onFavoriteChanged = null } = {}) {
@@ -13,17 +12,14 @@ export function renderProductCard(product, { profile = null, favoriteIds = new S
   const farmerLabel = product.farmer?.farm_name || product.farmer?.full_name || 'Chiro Farm';
   const fresh = getFreshnessInfo(product.harvest_date);
   const isFav = favoriteIds.has(product.id);
+  const imgUrl = getProductImageUrl(product, base);
 
   const card = document.createElement('article');
   card.className = 'product-card';
   card.innerHTML = `
     <div class="product-media">
       <a href="${base}pages/product-detail.html?id=${encodeURIComponent(product.id)}" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;">
-        ${
-          product.image_url
-            ? `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" loading="lazy" />`
-            : `<span class="text-green">${icon('sprout', 44)}</span>`
-        }
+        <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(product.name)}" loading="lazy" />
       </a>
       ${fresh.label ? `<span class="fresh-pill ${fresh.aged ? 'aged' : ''}">${escapeHtml(fresh.label)}</span>` : ''}
       ${

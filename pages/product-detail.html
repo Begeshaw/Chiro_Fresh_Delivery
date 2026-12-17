@@ -26,7 +26,7 @@
       import { addToCart, replaceCartWithProduct } from '../js/services/cartService.js';
       import { getLanguage, t } from '../js/services/i18n.js';
       import { getPublicProduct } from '../js/services/productService.js';
-      import { escapeHtml, formatEtb, getLocalizedName } from '../js/utils/formatters.js';
+      import { escapeHtml, formatEtb, getLocalizedName, getProductImageUrl } from '../js/utils/formatters.js';
       import { getFreshnessInfo } from '../js/utils/freshness.js';
 
       await initShell();
@@ -47,8 +47,8 @@
 
           box.innerHTML = `
             <div class="card grid-2" style="align-items:start;">
-              <div class="product-media" style="border-radius:var(--radius-md);">
-                ${p.image_url ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />` : `<span class="text-green">${icon('sprout', 64)}</span>`}
+              <div class="product-media" style="border-radius:var(--radius-md);height:320px;">
+                <img src="${escapeHtml(getProductImageUrl(p, '../'))}" alt="${escapeHtml(p.name)}" />
                 ${fresh.label ? `<span class="fresh-pill ${fresh.aged ? 'aged' : ''}">${escapeHtml(fresh.label)}</span>` : ''}
               </div>
               <div>
