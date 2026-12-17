@@ -384,3 +384,16 @@ BEGIN
   RETURN v_created;
 END;
 $$;
+
+-- 11. Unique Chiro order number generator
+CREATE OR REPLACE FUNCTION public.generate_order_number()
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_date text := to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD');
+  v_rand text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 5));
+BEGIN
+  RETURN 'CHIRO-' || v_date || '-' || v_rand;
+END;
+$$;

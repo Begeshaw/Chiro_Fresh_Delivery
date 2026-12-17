@@ -652,6 +652,19 @@ BEGIN
 END;
 $$;
 
+-- 11. Unique Chiro order number generator
+CREATE OR REPLACE FUNCTION public.generate_order_number()
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_date text := to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD');
+  v_rand text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 5));
+BEGIN
+  RETURN 'CHIRO-' || v_date || '-' || v_rand;
+END;
+$$;
+
 
 -- ============================================================================
 
@@ -1262,6 +1275,18 @@ CREATE POLICY "verification_docs_owner_or_admin_read" ON storage.objects
 
 -- 8. Server-side PostgreSQL Checkout & Mobile Money/USSD RPCs (SECURITY DEFINER)
 -- Lets verified customers place orders with authoritative DB totals even before Edge Functions are deployed.
+CREATE OR REPLACE FUNCTION public.generate_order_number()
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_date text := to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD');
+  v_rand text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 5));
+BEGIN
+  RETURN 'CHIRO-' || v_date || '-' || v_rand;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.place_customer_order_rpc(
   p_kebele_id uuid,
   p_delivery_address text,
@@ -1379,6 +1404,8 @@ BEGIN
     UPDATE public.orders SET payment_status = 'paid' WHERE id = v_order.id RETURNING * INTO v_order;
   END IF;
 
+  DELETE FROM public.carts WHERE customer_id = v_customer_id;
+
   INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
   VALUES
     (v_farmer_id, 'New order received', 'Order ' || v_order.order_number || ' awaiting confirmation.', 'order', v_order.id),
@@ -1438,6 +1465,7 @@ BEGIN
   WHERE id = v_order.id
   RETURNING * INTO v_order;
 
+
   INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
   VALUES (
     v_customer_id,
@@ -1494,6 +1522,7 @@ BEGIN
 
   UPDATE public.orders SET status = 'assigned' WHERE id = v_order.id RETURNING * INTO v_order;
 
+
   INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
   VALUES
     (v_driver.id, 'New delivery assigned', 'Order ' || v_order.order_number || ' assigned (' || v_order.delivery_address || ').', 'delivery', v_order.id),
@@ -1536,11 +1565,13 @@ BEGIN
     IF v_delivery.status <> 'assigned' THEN RAISE EXCEPTION 'Order must be assigned first'; END IF;
     UPDATE public.orders SET status = 'picked_up' WHERE id = v_order.id RETURNING * INTO v_order;
     UPDATE public.deliveries SET status = 'picked_up', picked_up_at = v_now WHERE id = v_delivery.id RETURNING * INTO v_delivery;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.customer_id, 'Order picked up', 'Order ' || v_order.order_number || ' has been picked up.', 'delivery', v_order.id);
   ELSIF p_action = 'out_for_delivery' THEN
     UPDATE public.orders SET status = 'out_for_delivery' WHERE id = v_order.id RETURNING * INTO v_order;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.customer_id, 'Out for delivery', 'Order ' || v_order.order_number || ' is on the way! Keep your 6-digit code ready.', 'delivery', v_order.id);
   ELSIF p_action = 'deliver' THEN
     IF v_order.status NOT IN ('picked_up', 'out_for_delivery') THEN
@@ -1556,7 +1587,8 @@ BEGIN
     WHERE id = v_order.id
     RETURNING * INTO v_order;
     UPDATE public.deliveries SET status = 'delivered', delivered_at = v_now WHERE id = v_delivery.id RETURNING * INTO v_delivery;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES
       (v_order.customer_id, 'Order delivered', 'Order ' || v_order.order_number || ' delivered. Thank you!', 'delivery', v_order.id),
       (v_order.farmer_id, 'Order delivered', 'Order ' || v_order.order_number || ' was delivered to the customer.', 'delivery', v_order.id);
@@ -1597,13 +1629,15 @@ BEGIN
   IF p_action = 'farmer_confirm' THEN
     IF NOT public.is_approved_role(v_user_id, 'farmer') THEN RAISE EXCEPTION 'Approved farmer required'; END IF;
     v_order := public.confirm_order_and_reserve_stock(p_order_id, v_user_id);
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.customer_id, 'Order confirmed', 'Order ' || v_order.order_number || ' confirmed by the farmer.', 'order', v_order.id);
     RETURN v_order;
   ELSIF p_action = 'farmer_preparing' THEN
     IF v_order.farmer_id <> v_user_id OR v_order.status <> 'confirmed' THEN RAISE EXCEPTION 'Cannot mark preparing'; END IF;
     UPDATE public.orders SET status = 'preparing' WHERE id = v_order.id RETURNING * INTO v_order;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.customer_id, 'Order being prepared', 'Farmer is packing order ' || v_order.order_number || '.', 'order', v_order.id);
     RETURN v_order;
   ELSIF p_action = 'farmer_reject' THEN
@@ -1613,7 +1647,8 @@ BEGIN
       PERFORM public.record_wallet_entry(v_order.customer_id, v_order.id, 'refund', v_order.total_amount, 'REJ-REFUND-' || v_order.order_number, 'Refund for rejected order ' || v_order.order_number);
       UPDATE public.orders SET payment_status = 'refunded' WHERE id = v_order.id RETURNING * INTO v_order;
     END IF;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.customer_id, 'Order rejected', 'Order ' || v_order.order_number || ': ' || v_order.rejection_reason, 'order', v_order.id);
     RETURN v_order;
   ELSIF p_action = 'cancel' THEN
@@ -1630,7 +1665,8 @@ BEGIN
       PERFORM public.record_wallet_entry(v_order.customer_id, v_order.id, 'refund', v_order.total_amount, 'REFUND-' || v_order.order_number, 'Refund for cancelled order ' || v_order.order_number);
       UPDATE public.orders SET payment_status = 'refunded' WHERE id = v_order.id RETURNING * INTO v_order;
     END IF;
-    INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
+
+  INSERT INTO public.notifications (user_id, title, body, type, related_order_id)
     VALUES (v_order.farmer_id, 'Order cancelled', 'Order ' || v_order.order_number || ' was cancelled by customer.', 'order', v_order.id);
     RETURN v_order;
   ELSE
