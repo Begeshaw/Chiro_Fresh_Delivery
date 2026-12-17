@@ -736,34 +736,48 @@ CREATE POLICY "products_admin_manage" ON public.products
   FOR ALL USING (public.is_admin(auth.uid()))
   WITH CHECK (public.is_admin(auth.uid()));
 
--- 5. Orders (mutations go through server service_role so business rules always run)
+-- Break circular RLS checks between orders, order_items, and deliveries
+CREATE OR REPLACE FUNCTION public.is_order_driver(p_order_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.deliveries
+    WHERE order_id = p_order_id AND driver_id = p_user_id
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_order_customer_or_farmer(p_order_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.orders
+    WHERE id = p_order_id AND (customer_id = p_user_id OR farmer_id = p_user_id)
+  );
+$$;
+
+-- 5. Orders (mutations go through server service_role or SECURITY DEFINER RPCs)
 CREATE POLICY "orders_read_participant_or_admin" ON public.orders
   FOR SELECT USING (
     customer_id = auth.uid()
     OR farmer_id = auth.uid()
-    OR EXISTS (
-      SELECT 1 FROM public.deliveries d
-      WHERE d.order_id = orders.id AND d.driver_id = auth.uid()
-    )
+    OR public.is_order_driver(orders.id, auth.uid())
     OR public.is_admin(auth.uid())
   );
 
 -- 6. Order Items
 CREATE POLICY "order_items_read_participant_or_admin" ON public.order_items
   FOR SELECT USING (
-    EXISTS (
-      SELECT 1 FROM public.orders o
-      WHERE o.id = order_items.order_id
-        AND (
-          o.customer_id = auth.uid()
-          OR o.farmer_id = auth.uid()
-          OR EXISTS (
-            SELECT 1 FROM public.deliveries d
-            WHERE d.order_id = o.id AND d.driver_id = auth.uid()
-          )
-          OR public.is_admin(auth.uid())
-        )
-    )
+    public.is_order_customer_or_farmer(order_items.order_id, auth.uid())
+    OR public.is_order_driver(order_items.order_id, auth.uid())
+    OR public.is_admin(auth.uid())
   );
 
 -- 7. Payments
@@ -778,12 +792,8 @@ CREATE POLICY "wallet_entries_read_own_or_admin" ON public.wallet_entries
 CREATE POLICY "deliveries_read_participant_or_admin" ON public.deliveries
   FOR SELECT USING (
     driver_id = auth.uid()
+    OR public.is_order_customer_or_farmer(deliveries.order_id, auth.uid())
     OR public.is_admin(auth.uid())
-    OR EXISTS (
-      SELECT 1 FROM public.orders o
-      WHERE o.id = deliveries.order_id
-        AND (o.customer_id = auth.uid() OR o.farmer_id = auth.uid())
-    )
   );
 
 -- 10. Settlements
@@ -1027,6 +1037,7 @@ CREATE TABLE IF NOT EXISTS public.cart_items (
   CONSTRAINT cart_items_unique_product UNIQUE (cart_id, product_id)
 );
 
+DROP TRIGGER IF EXISTS trg_carts_updated_at ON public.carts;
 CREATE TRIGGER trg_carts_updated_at
   BEFORE UPDATE ON public.carts FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
@@ -1046,6 +1057,7 @@ CREATE TABLE IF NOT EXISTS public.farmer_verifications (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+DROP TRIGGER IF EXISTS trg_farmer_verifications_updated_at ON public.farmer_verifications;
 CREATE TRIGGER trg_farmer_verifications_updated_at
   BEFORE UPDATE ON public.farmer_verifications FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
@@ -1146,19 +1158,64 @@ CREATE POLICY "farmer_verifications_admin_manage" ON public.farmer_verifications
   FOR ALL USING (public.is_admin(auth.uid()))
   WITH CHECK (public.is_admin(auth.uid()));
 
+-- 6b. Break circular RLS recursion between orders, order_items, deliveries, and order_status_history
+CREATE OR REPLACE FUNCTION public.is_order_driver(p_order_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.deliveries
+    WHERE order_id = p_order_id AND driver_id = p_user_id
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_order_customer_or_farmer(p_order_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.orders
+    WHERE id = p_order_id AND (customer_id = p_user_id OR farmer_id = p_user_id)
+  );
+$$;
+
+DROP POLICY IF EXISTS "orders_read_participant_or_admin" ON public.orders;
+CREATE POLICY "orders_read_participant_or_admin" ON public.orders
+  FOR SELECT USING (
+    customer_id = auth.uid()
+    OR farmer_id = auth.uid()
+    OR public.is_order_driver(orders.id, auth.uid())
+    OR public.is_admin(auth.uid())
+  );
+
+DROP POLICY IF EXISTS "order_items_read_participant_or_admin" ON public.order_items;
+CREATE POLICY "order_items_read_participant_or_admin" ON public.order_items
+  FOR SELECT USING (
+    public.is_order_customer_or_farmer(order_items.order_id, auth.uid())
+    OR public.is_order_driver(order_items.order_id, auth.uid())
+    OR public.is_admin(auth.uid())
+  );
+
+DROP POLICY IF EXISTS "deliveries_read_participant_or_admin" ON public.deliveries;
+CREATE POLICY "deliveries_read_participant_or_admin" ON public.deliveries
+  FOR SELECT USING (
+    driver_id = auth.uid()
+    OR public.is_order_customer_or_farmer(deliveries.order_id, auth.uid())
+    OR public.is_admin(auth.uid())
+  );
+
 DROP POLICY IF EXISTS "order_status_history_read_participant" ON public.order_status_history;
 CREATE POLICY "order_status_history_read_participant" ON public.order_status_history
   FOR SELECT USING (
-    EXISTS (
-      SELECT 1 FROM public.orders o
-      WHERE o.id = order_status_history.order_id
-        AND (
-          o.customer_id = auth.uid()
-          OR o.farmer_id = auth.uid()
-          OR EXISTS (SELECT 1 FROM public.deliveries d WHERE d.order_id = o.id AND d.driver_id = auth.uid())
-          OR public.is_admin(auth.uid())
-        )
-    )
+    public.is_order_customer_or_farmer(order_status_history.order_id, auth.uid())
+    OR public.is_order_driver(order_status_history.order_id, auth.uid())
+    OR public.is_admin(auth.uid())
   );
 
 -- 7. Private Storage Bucket for Farmer Verification Documents (never public)

@@ -25,7 +25,15 @@ export async function getCurrentProfile() {
 export async function signIn(email, password) {
   if (!supabase) throw new Error('Supabase is not configured');
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const err = new Error(
+      /not confirmed/i.test(error.message)
+        ? 'Email not confirmed yet. Check your inbox (and Spam) for the verification link, or resend it below.'
+        : error.message
+    );
+    err.code = /not confirmed/i.test(error.message) ? 'EMAIL_NOT_CONFIRMED' : error.code;
+    throw err;
+  }
 
   const profile = await getCurrentProfile();
   if (profile?.approval_status === 'suspended') {
@@ -33,6 +41,12 @@ export async function signIn(email, password) {
     throw new Error('Your account is suspended. Please contact the administrator.');
   }
   return { session: data.session, profile };
+}
+
+export async function resendConfirmation(email) {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { error } = await supabase.auth.resend({ type: 'signup', email });
+  if (error) throw new Error(error.message);
 }
 
 export async function signOut() {

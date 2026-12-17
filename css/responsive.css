@@ -39,6 +39,10 @@
     flex-wrap: wrap;
   }
 
+  .nav-actions {
+    flex-wrap: wrap;
+  }
+
   .grid-2,
   .grid-3 {
     grid-template-columns: 1fr;

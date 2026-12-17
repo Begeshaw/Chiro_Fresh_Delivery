@@ -90,29 +90,101 @@ export async function adminUpdateUserStatus(userId, approvalStatus) {
 }
 
 export async function adminReviewVerification(verificationId, decision, rejectionReason = '') {
-  return callEdgeFunction('admin-ops', {
-    method: 'POST',
-    body: {
-      action: 'review_verification',
-      verification_id: verificationId,
-      decision,
-      rejection_reason: rejectionReason,
-    },
-  });
+  try {
+    return await callEdgeFunction('admin-ops', {
+      method: 'POST',
+      body: {
+        action: 'review_verification',
+        verification_id: verificationId,
+        decision,
+        rejection_reason: rejectionReason,
+      },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const adminId = sessionData?.session?.user?.id || null;
+    const { data: ver, error } = await supabase
+      .from('farmer_verifications')
+      .update({
+        status: decision,
+        reviewed_by: adminId,
+        reviewed_at: new Date().toISOString(),
+        rejection_reason: decision === 'rejected' ? rejectionReason || 'Needs clearer documents' : null,
+      })
+      .eq('id', verificationId)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    if (decision === 'approved' && ver?.farmer_id) {
+      await supabase.from('profiles').update({ approval_status: 'approved' }).eq('id', ver.farmer_id);
+    }
+    return { verification: ver };
+  }
 }
 
 export async function adminCreateSettlement(payload) {
-  return callEdgeFunction('admin-ops', {
-    method: 'POST',
-    body: { action: 'create_settlement', ...payload },
-  });
+  try {
+    return await callEdgeFunction('admin-ops', {
+      method: 'POST',
+      body: { action: 'create_settlement', ...payload },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    const { data: orders } = await supabase
+      .from('orders')
+      .select('subtotal, delivered_at, created_at')
+      .eq('farmer_id', payload.farmer_id)
+      .eq('status', 'delivered');
+    const inPeriod = (orders || []).filter((o) => {
+      const d = (o.delivered_at || o.created_at || '').slice(0, 10);
+      return d >= payload.period_start && d <= payload.period_end;
+    });
+    const gross = Math.round(inPeriod.reduce((s, o) => s + Number(o.subtotal || 0), 0) * 100) / 100;
+    const fee = Math.round(((gross * Number(payload.platform_fee_percent || 0)) / 100) * 100) / 100;
+    const net = Math.round((gross - fee) * 100) / 100;
+    const { data: created, error } = await supabase
+      .from('settlements')
+      .insert({
+        farmer_id: payload.farmer_id,
+        period_start: payload.period_start,
+        period_end: payload.period_end,
+        gross_amount: gross,
+        platform_fee: fee,
+        net_amount: net,
+        status: 'pending',
+        reference_note: payload.reference_note || null,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return { settlement: created };
+  }
 }
 
 export async function adminMarkSettlementPaid(settlementId, referenceNote = '') {
-  return callEdgeFunction('admin-ops', {
-    method: 'POST',
-    body: { action: 'pay_settlement', settlement_id: settlementId, reference_note: referenceNote },
-  });
+  try {
+    return await callEdgeFunction('admin-ops', {
+      method: 'POST',
+      body: { action: 'pay_settlement', settlement_id: settlementId, reference_note: referenceNote },
+    });
+  } catch (err) {
+    if (err?.status && err.status !== 404) throw err;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const { data: updated, error } = await supabase
+      .from('settlements')
+      .update({
+        status: 'paid',
+        paid_by: sessionData?.session?.user?.id || null,
+        paid_at: new Date().toISOString(),
+        ...(referenceNote ? { reference_note: referenceNote } : {}),
+      })
+      .eq('id', settlementId)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return { settlement: updated };
+  }
 }
 
 // Direct Admin RLS-authorized queries
@@ -222,7 +294,12 @@ export async function adminListVerifications() {
     .from('farmer_verifications')
     .select('*, farmer:profiles!farmer_verifications_farmer_id_fkey(full_name, farm_name, phone)')
     .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/farmer_verifications/i.test(error.message)) {
+      throw new Error('Table "farmer_verifications" is missing in Supabase. Run supabase/migrations/0005_prompt_extensions.sql in Supabase SQL Editor.');
+    }
+    throw new Error(error.message);
+  }
   return data || [];
 }
 

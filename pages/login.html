@@ -17,6 +17,9 @@
           <p class="text-muted" style="margin:0 0 1.25rem;font-size:0.88rem;">Log in to your Chiro Fresh Delivery account.</p>
 
           <div id="login-error" class="state-box state-error hidden" style="padding:0.75rem;margin-bottom:1rem;text-align:left;font-size:0.85rem;"></div>
+          <div id="resend-wrap" class="hidden" style="margin-bottom:1rem;">
+            <button type="button" id="resend-btn" class="btn btn-outline btn-sm" style="width:100%;">Resend Confirmation Email</button>
+          </div>
 
           <form id="login-form">
             <div class="form-group">
@@ -43,7 +46,8 @@
 
     <script type="module">
       import { initShell } from '../js/components/layout.js';
-      import { getDashboardUrl, signIn } from '../js/services/authService.js';
+      import { showToast } from '../js/components/toast.js';
+      import { getDashboardUrl, resendConfirmation, signIn } from '../js/services/authService.js';
 
       const existing = await initShell();
       if (existing) {
@@ -54,11 +58,28 @@
 
       const form = document.getElementById('login-form');
       const errBox = document.getElementById('login-error');
+      const resendWrap = document.getElementById('resend-wrap');
+      const resendBtn = document.getElementById('resend-btn');
       const btn = document.getElementById('login-btn');
+
+      resendBtn.addEventListener('click', async () => {
+        const emailVal = document.getElementById('email').value.trim();
+        if (!emailVal) return;
+        resendBtn.disabled = true;
+        try {
+          await resendConfirmation(emailVal);
+          showToast('Confirmation email sent! Check your inbox.');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          resendBtn.disabled = false;
+        }
+      });
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         errBox.classList.add('hidden');
+        resendWrap.classList.add('hidden');
         btn.disabled = true;
         btn.textContent = 'Logging in...';
         try {
@@ -74,6 +95,9 @@
         } catch (err) {
           errBox.textContent = err.message;
           errBox.classList.remove('hidden');
+          if (err.code === 'EMAIL_NOT_CONFIRMED') {
+            resendWrap.classList.remove('hidden');
+          }
           btn.disabled = false;
           btn.textContent = 'Log In';
         }
