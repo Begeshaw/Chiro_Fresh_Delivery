@@ -119,7 +119,7 @@ export async function registerAccount(payload) {
 
 export async function sendPasswordReset(email) {
   if (!supabase) throw new Error('Supabase is not configured');
-  const redirectTo = `${window.location.origin}${getBasePath()}pages/reset-password.html?mode=update`;
+  const redirectTo = new URL(`${getBasePath()}pages/reset-password.html?mode=update`, window.location.href).href;
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
   if (error) throw new Error(error.message);
 }
