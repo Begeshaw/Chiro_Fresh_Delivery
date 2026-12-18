@@ -186,5 +186,18 @@ export async function deleteFarmerProduct(farmerId, productId) {
     .delete()
     .eq('id', productId)
     .eq('farmer_id', farmerId);
-  if (error) throw new Error(error.message);
+
+  if (error) {
+    if (error.code === '23503' || /foreign key constraint/i.test(error.message)) {
+      const { error: archErr } = await supabase
+        .from('products')
+        .update({ is_active: false, stock_qty: 0 })
+        .eq('id', productId)
+        .eq('farmer_id', farmerId);
+      if (archErr) throw new Error(archErr.message);
+      return { archived: true };
+    }
+    throw new Error(error.message);
+  }
+  return { archived: false };
 }

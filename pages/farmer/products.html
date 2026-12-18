@@ -120,7 +120,7 @@
         saveFarmerProduct,
         uploadProductImage,
       } from '../../js/services/productService.js';
-      import { escapeHtml, formatDate, formatEtb } from '../../js/utils/formatters.js';
+      import { escapeHtml, formatDate, formatEtb, getProductImageUrl } from '../../js/utils/formatters.js';
 
       await initShell();
       const profile = await requireRole(['farmer']);
@@ -163,7 +163,7 @@
                 const isLow = Number(p.stock_qty) <= Number(p.low_stock_threshold ?? 5);
                 return `
                   <div style="display:flex;gap:0.85rem;padding:0.75rem;border:1px solid var(--border);border-radius:var(--radius-sm);align-items:center;">
-                    <img src="${escapeHtml(p.image_url || '../../assets/images/hero-produce.jpg')}" alt="${escapeHtml(p.name)}"
+                    <img src="${escapeHtml(getProductImageUrl(p, '../../'))}" alt="${escapeHtml(p.name)}"
                       style="width:68px;height:68px;object-fit:cover;border-radius:8px;flex-shrink:0;" />
                     <div style="flex:1;min-width:0;">
                       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
@@ -214,8 +214,12 @@
                 });
                 if (!ok) return;
                 try {
-                  await deleteFarmerProduct(profile.id, btn.dataset.id);
-                  showToast('Product deleted.');
+                  const res = await deleteFarmerProduct(profile.id, btn.dataset.id);
+                  showToast(
+                    res?.archived
+                      ? 'Product hidden from store (kept archived to preserve existing order history).'
+                      : 'Product deleted.'
+                  );
                   loadProducts();
                 } catch (err) {
                   showToast(err.message, 'error');
