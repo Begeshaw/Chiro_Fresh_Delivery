@@ -40,11 +40,42 @@ export function getLocalizedName(item, lang) {
 const CATEGORY_IMAGES = {
   vegetables: 'assets/images/products/tomatoes.jpg',
   fruits: 'assets/images/products/mangoes.jpg',
-  'root-bulb-crops': 'assets/images/products/onions.jpg',
-  'leafy-greens': 'assets/images/products/leafy-greens.jpg',
-  'tropical-citrus': 'assets/images/products/papaya.jpg',
-  'peppers-chili': 'assets/images/products/green-chili.jpg',
 };
+
+const PRODUCE_IMAGE_MAP = [
+  ['apple', 'apple.jpg'],
+  ['avocado', 'avocado.jpg'],
+  ['banana', 'banana.jpg'],
+  ['blackberry', 'blackberry.jpg'],
+  ['blueberry', 'blueberry.jpg'],
+  ['lemon', 'lemon.jpg'],
+  ['lime', 'lime.jpg'],
+  ['mango', 'mangoes.jpg'],
+  ['orange', 'orange.jpg'],
+  ['papaya', 'papaya.jpg'],
+  ['pineapple', 'pineapple.jpg'],
+  ['strawberry', 'strawberry.jpg'],
+  ['watermelon', 'watermelon.jpg'],
+  ['bitter', 'bitter-melon.jpg'],
+  ['cabbage', 'cabbage.jpg'],
+  ['carrot', 'carrot.jpg'],
+  ['collard', 'collard-greens.jpg'],
+  ['gomen', 'collard-greens.jpg'],
+  ['corn', 'corn.jpg'],
+  ['eggplant', 'eggplant.jpg'],
+  ['garlic', 'garlic.jpg'],
+  ['ginger', 'ginger.jpg'],
+  ['onion', 'onions.jpg'],
+  ['parsnip', 'parsnip.jpg'],
+  ['pea', 'peas.jpg'],
+  ['sweet potato', 'sweet-potato.jpg'],
+  ['potato', 'potato.jpg'],
+  ['spinach', 'spinach.jpg'],
+  ['watercress', 'watercress.jpg'],
+  ['tomato', 'tomatoes.jpg'],
+  ['chili', 'green-chili.jpg'],
+  ['qarya', 'green-chili.jpg'],
+];
 
 export function getCategoryImage(slug, base = './') {
   const rel = CATEGORY_IMAGES[slug] || 'assets/images/hero-produce.jpg';
@@ -54,21 +85,8 @@ export function getCategoryImage(slug, base = './') {
 export function getProductImageUrl(product, base = './') {
   if (product?.image_url) return product.image_url;
   const name = String(product?.name || '').toLowerCase();
-  if (name.includes('tomato')) return `${base}assets/images/products/tomatoes.jpg`;
-  if (name.includes('onion') || name.includes('potato') || name.includes('carrot') || name.includes('garlic')) {
-    return `${base}assets/images/products/onions.jpg`;
-  }
-  if (name.includes('chili') || name.includes('qarya') || name.includes('pepper')) {
-    return `${base}assets/images/products/green-chili.jpg`;
-  }
-  if (name.includes('cabbage') || name.includes('kale') || name.includes('gomen') || name.includes('spinach') || name.includes('lettuce')) {
-    return `${base}assets/images/products/leafy-greens.jpg`;
-  }
-  if (name.includes('mango') || name.includes('banana') || name.includes('apple')) {
-    return `${base}assets/images/products/mangoes.jpg`;
-  }
-  if (name.includes('papaya') || name.includes('orange') || name.includes('lemon') || name.includes('avocado')) {
-    return `${base}assets/images/products/papaya.jpg`;
+  for (const [kw, file] of PRODUCE_IMAGE_MAP) {
+    if (name.includes(kw)) return `${base}assets/images/products/${file}`;
   }
   if (product?.category?.slug && CATEGORY_IMAGES[product.category.slug]) {
     return `${base}${CATEGORY_IMAGES[product.category.slug]}`;
