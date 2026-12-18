@@ -100,6 +100,50 @@ async function initHome() {
     loadCategories();
     loadProducts();
   });
+
+  initLeftPromoPopup();
+}
+
+function initLeftPromoPopup() {
+  const popup = document.getElementById('left-promo-popup');
+  const closeBtn = document.getElementById('left-promo-close');
+  const shopBtn = document.getElementById('left-promo-shop-btn');
+  if (!popup) return;
+
+  const DISMISS_KEY = 'chiro_left_promo_closed_v1';
+  let dismissed = false;
+  try {
+    dismissed = sessionStorage.getItem(DISMISS_KEY) === '1';
+  } catch {
+    dismissed = false;
+  }
+  if (dismissed) return;
+
+  const timer = setTimeout(() => {
+    popup.classList.remove('hidden');
+    popup.classList.add('is-visible');
+  }, 2400);
+
+  const dismiss = () => {
+    clearTimeout(timer);
+    popup.classList.remove('is-visible');
+    popup.classList.add('hidden');
+    try {
+      sessionStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      // Ignore storage privacy restrictions
+    }
+  };
+
+  closeBtn?.addEventListener('click', dismiss);
+
+  shopBtn?.addEventListener('click', (e) => {
+    const target = document.getElementById('home-products-section');
+    if (target) {
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
 }
 
 initHome();
