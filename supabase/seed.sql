@@ -1,5 +1,5 @@
 -- ============================================================================
--- Chiro Fresh Delivery — Initial Chiro City Zones & Produce Categories
+-- Chiro Fresh Delivery — Initial Chiro City Zones & Fruit/Vegetable Categories
 -- ============================================================================
 
 -- 1. Chiro City Kebeles & Delivery Fees (ETB)
@@ -12,12 +12,13 @@ VALUES
   ('11111111-1111-4111-8111-111111111105', 'Kebele 05 (Burqa Tirtira)', 'Ganda 05 (Burqaa Tirtiraa)', 'ቀበሌ 05 (ቡርቃ ትርቲራ)', 40.00, true)
 ON CONFLICT (name) DO NOTHING;
 
--- 2. Produce Categories
+-- 2. Fresh Fruit & Vegetable Categories Only
 INSERT INTO public.categories (id, name, name_om, name_am, slug, is_active)
 VALUES
   ('22222222-2222-4222-8222-222222222201', 'Vegetables', 'Kuduraalee', 'አትክልቶች', 'vegetables', true),
   ('22222222-2222-4222-8222-222222222202', 'Fruits', 'Fuduraalee', 'ፍራፍሬዎች', 'fruits', true),
-  ('22222222-2222-4222-8222-222222222203', 'Grains & Pulses', 'Midhaan fi Shumburaa', 'እህል እና ጥራጥሬ', 'grains-pulses', true),
-  ('22222222-2222-4222-8222-222222222204', 'Herbs & Spices', 'Baala Urgooftuu fi Mi''eessituu', 'ቅመማ ቅመም', 'herbs-spices', true),
-  ('22222222-2222-4222-8222-222222222205', 'Dairy & Eggs', 'Aannan fi Hanqaaquu', 'ወተት እና እንቁላል', 'dairy-eggs', true)
+  ('22222222-2222-4222-8222-222222222203', 'Root & Bulb Vegetables', 'Kuduraa Hiddaa fi Shunkurtaa', 'የሥር እና ሽንኩርት አትክልቶች', 'root-bulb-crops', true),
+  ('22222222-2222-4222-8222-222222222204', 'Leafy Greens', 'Kuduraa Baalaa', 'ቅጠላ ቅጠል አትክልቶች', 'leafy-greens', true),
+  ('22222222-2222-4222-8222-222222222205', 'Tropical & Citrus Fruits', 'Fuduraalee Mudhaa fi Loomii', 'ትሮፒካል እና ሲትረስ ፍራፍሬዎች', 'tropical-citrus', true),
+  ('22222222-2222-4222-8222-222222222206', 'Chili & Garden Peppers', 'Qariyaa fi Barbaree Haaraa', 'ቃሪያ እና ትኩስ በርበሬ', 'peppers-chili', true)
 ON CONFLICT (slug) DO NOTHING;

@@ -40,9 +40,10 @@ export function getLocalizedName(item, lang) {
 const CATEGORY_IMAGES = {
   vegetables: 'assets/images/products/tomatoes.jpg',
   fruits: 'assets/images/products/mangoes.jpg',
-  'grains-pulses': 'assets/images/products/grains.jpg',
-  'herbs-spices': 'assets/images/products/green-chili.jpg',
-  'dairy-eggs': 'assets/images/products/eggs.jpg',
+  'root-bulb-crops': 'assets/images/products/onions.jpg',
+  'leafy-greens': 'assets/images/products/leafy-greens.jpg',
+  'tropical-citrus': 'assets/images/products/papaya.jpg',
+  'peppers-chili': 'assets/images/products/green-chili.jpg',
 };
 
 export function getCategoryImage(slug, base = './') {
@@ -54,13 +55,21 @@ export function getProductImageUrl(product, base = './') {
   if (product?.image_url) return product.image_url;
   const name = String(product?.name || '').toLowerCase();
   if (name.includes('tomato')) return `${base}assets/images/products/tomatoes.jpg`;
-  if (name.includes('onion')) return `${base}assets/images/products/onions.jpg`;
+  if (name.includes('onion') || name.includes('potato') || name.includes('carrot') || name.includes('garlic')) {
+    return `${base}assets/images/products/onions.jpg`;
+  }
   if (name.includes('chili') || name.includes('qarya') || name.includes('pepper')) {
     return `${base}assets/images/products/green-chili.jpg`;
   }
-  if (name.includes('mango')) return `${base}assets/images/products/mangoes.jpg`;
-  if (name.includes('papaya')) return `${base}assets/images/products/papaya.jpg`;
-  if (name.includes('egg')) return `${base}assets/images/products/eggs.jpg`;
+  if (name.includes('cabbage') || name.includes('kale') || name.includes('gomen') || name.includes('spinach') || name.includes('lettuce')) {
+    return `${base}assets/images/products/leafy-greens.jpg`;
+  }
+  if (name.includes('mango') || name.includes('banana') || name.includes('apple')) {
+    return `${base}assets/images/products/mangoes.jpg`;
+  }
+  if (name.includes('papaya') || name.includes('orange') || name.includes('lemon') || name.includes('avocado')) {
+    return `${base}assets/images/products/papaya.jpg`;
+  }
   if (product?.category?.slug && CATEGORY_IMAGES[product.category.slug]) {
     return `${base}${CATEGORY_IMAGES[product.category.slug]}`;
   }
