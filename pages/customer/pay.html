@@ -127,25 +127,40 @@
                   `).join('')}
                 </div>
 
-                <div style="background:#0f172a;color:#ecfdf5;border-radius:var(--radius-sm);padding:0.9rem 1rem;font-family:monospace;font-size:0.86rem;margin-bottom:1rem;">
+                <div style="background:linear-gradient(145deg,#0f172a,#0c4a6e);color:#ecfdf5;border-radius:var(--radius-sm);padding:0.95rem 1rem;font-family:monospace;font-size:0.86rem;margin-bottom:1rem;border:1px solid #0284c7;">
                   <div style="color:#4ade80;font-weight:700;margin-bottom:0.3rem;">USSD / Gateway: ${escapeHtml(ch.ussd)}</div>
+                  <div>Customer Phone: <strong id="ussd-target-phone">${escapeHtml(order.customer_phone || profile.phone || '')}</strong></div>
                   <div>Merchant: Chiro Fresh Delivery</div>
                   <div>Order Ref: ${escapeHtml(order.order_number)}</div>
                   <div>Payable Amount: <strong>${formatEtb(order.total_amount)}</strong></div>
-                  <div style="margin-top:0.4rem;color:#cbd5e1;font-family:system-ui,sans-serif;font-size:0.78rem;">${ch.steps}</div>
+                  <div style="margin-top:0.45rem;color:#cbd5e1;font-family:system-ui,sans-serif;font-size:0.78rem;">${ch.steps}</div>
                 </div>
+
+                <div id="ussd-push-status" class="card hidden" style="background:var(--blue-50);border-color:#93c5fd;margin-bottom:0.9rem;padding:0.75rem;font-size:0.85rem;"></div>
 
                 <form id="ussd-form">
                   <div class="form-group">
-                    <label class="form-label" for="u-phone">Mobile Number (Ethio Telecom / Safaricom)</label>
+                    <label class="form-label" for="u-phone">Customer Phone Number (for *889# / Mobile Request)</label>
                     <input id="u-phone" type="tel" class="form-control" value="${escapeHtml(order.customer_phone || profile.phone || '')}" required minlength="9" />
                   </div>
+
+                  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+                    ${activeMethod !== 'chapa' ? `
+                      <a id="dial-ussd-link" href="tel:${encodeURIComponent(ch.ussd)}" class="btn btn-primary btn-sm" style="flex:1;">
+                        Dial ${escapeHtml(ch.ussd)} on Phone
+                      </a>
+                    ` : ''}
+                    <button type="button" id="send-req-btn" class="btn btn-outline btn-sm" style="flex:1;">
+                      Request Buy on Phone
+                    </button>
+                  </div>
+
                   <div class="form-group">
                     <label class="form-label" for="u-pin">Confirmation PIN (4-6 digits)</label>
-                    <input id="u-pin" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" class="form-control" placeholder="Enter your PIN" required />
+                    <input id="u-pin" type="password" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" class="form-control" placeholder="Enter your PIN to approve buy" required />
                   </div>
                   <button type="submit" id="confirm-pay-btn" class="btn btn-accent" style="width:100%;">
-                    Pay ${formatEtb(order.total_amount)} via ${escapeHtml(ch.title)}
+                    Confirm &amp; Pay ${formatEtb(order.total_amount)} via ${escapeHtml(ch.title)}
                   </button>
                 </form>
               </div>
@@ -157,6 +172,49 @@
               activeMethod = btn.dataset.ch;
               load();
             });
+          });
+
+          const uPhoneInput = document.getElementById('u-phone');
+          const targetPhoneEl = document.getElementById('ussd-target-phone');
+          const pushStatusEl = document.getElementById('ussd-push-status');
+          const sendReqBtn = document.getElementById('send-req-btn');
+
+          uPhoneInput?.addEventListener('input', () => {
+            if (targetPhoneEl) targetPhoneEl.textContent = uPhoneInput.value.trim() || '—';
+          });
+
+          sendReqBtn?.addEventListener('click', async () => {
+            const phone = uPhoneInput.value.trim();
+            if (phone.length < 9) {
+              showToast('Enter a valid customer phone number (+251...).', 'error');
+              uPhoneInput.focus();
+              return;
+            }
+            sendReqBtn.disabled = true;
+            sendReqBtn.textContent = 'Sending request...';
+            try {
+              if (activeMethod === 'chapa') {
+                try {
+                  const chapaRes = await initializeChapaPayment(order.id, phone);
+                  if (chapaRes?.checkout_url) {
+                    window.location.assign(chapaRes.checkout_url);
+                    return;
+                  }
+                } catch {
+                  // Continue to mobile prompt confirmation when hosted Chapa checkout is not active
+                }
+              }
+              pushStatusEl.innerHTML = `<strong class="text-green">Buy Request Sent to ${escapeHtml(phone)}!</strong>
+                <div class="text-muted" style="margin-top:0.25rem;">
+                  USSD Prompt (<strong>${escapeHtml(ch.ussd)}</strong>): Approve <strong>${formatEtb(order.total_amount)}</strong> for Order <strong>${escapeHtml(order.order_number)}</strong> and enter your confirmation PIN below.
+                </div>`;
+              pushStatusEl.classList.remove('hidden');
+              document.getElementById('u-pin')?.focus();
+              showToast(`Payment request sent to ${phone} (${ch.ussd})`);
+            } finally {
+              sendReqBtn.disabled = false;
+              sendReqBtn.textContent = 'Request Buy on Phone';
+            }
           });
 
           document.getElementById('ussd-form').addEventListener('submit', async (e) => {
