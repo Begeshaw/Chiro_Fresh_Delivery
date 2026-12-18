@@ -250,8 +250,8 @@
 /* Hero */
 .hero {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 2rem;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
   align-items: center;
   background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #fff7ed 100%);
   border: 1px solid var(--green-100);
