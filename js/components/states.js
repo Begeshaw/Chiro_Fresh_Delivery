@@ -22,8 +22,8 @@ export function renderEmpty(container, title, message = '') {
 export function renderError(container, message, onRetry) {
   container.innerHTML = `
     <div class="state-box state-error" role="alert">
-      <h3 style="margin:0 0 0.35rem;font-size:1rem;color:#9a3412;">Something went wrong</h3>
-      <p style="margin:0 0 1rem;font-size:0.88rem;color:#7c2d12;">${escapeHtml(message)}</p>
+      <h3 style="margin:0 0 0.35rem;font-size:1rem;color:#0c4a6e;">Something went wrong</h3>
+      <p style="margin:0 0 1rem;font-size:0.88rem;color:#0369a1;">${escapeHtml(message)}</p>
       ${onRetry ? `<button type="button" class="btn btn-accent btn-sm" data-retry>${escapeHtml(t('common.retry'))}</button>` : ''}
     </div>
   `;

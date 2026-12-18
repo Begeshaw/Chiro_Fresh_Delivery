@@ -104,7 +104,7 @@
                 labels: stEntries.length ? stEntries.map((e) => e[0]) : ['No orders'],
                 datasets: [{
                   data: stEntries.length ? stEntries.map((e) => e[1]) : [1],
-                  backgroundColor: ['#15803d', '#ea580c', '#0284c7', '#16a34a', '#ca8a04', '#dc2626', '#6b7280'],
+                  backgroundColor: ['#15803d', '#0284c7', '#0ea5e9', '#16a34a', '#0f766e', '#dc2626', '#6b7280'],
                 }],
               },
               options: { responsive: true, maintainAspectRatio: false },
@@ -132,7 +132,7 @@
               type: 'bar',
               data: {
                 labels: topProds.length ? topProds.map((p) => p.name) : ['None'],
-                datasets: [{ label: 'Revenue (ETB)', data: topProds.length ? topProds.map((p) => p.revenue) : [0], backgroundColor: '#ea580c', borderRadius: 6 }],
+                datasets: [{ label: 'Revenue (ETB)', data: topProds.length ? topProds.map((p) => p.revenue) : [0], backgroundColor: '#0284c7', borderRadius: 6 }],
               },
               options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
             });

@@ -25,7 +25,7 @@ export function renderProductCard(product, { profile = null, favoriteIds = new S
       ${
         profile?.role === 'customer'
           ? `<button type="button" class="fav-btn" aria-label="Favorite" data-fav-btn>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? '#ea580c' : 'none'}" stroke="#ea580c" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="${isFav ? '#0284c7' : 'none'}" stroke="#0284c7" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
             </button>`
           : ''
       }

@@ -5,10 +5,16 @@
   --green-700: #15803d;
   --green-800: #166534;
   --green-900: #14532d;
-  --orange-50: #fff7ed;
-  --orange-500: #f97316;
-  --orange-600: #ea580c;
-  --orange-700: #c2410c;
+  --blue-50: #eff6ff;
+  --blue-100: #dbeafe;
+  --blue-500: #0ea5e9;
+  --blue-600: #0284c7;
+  --blue-700: #0369a1;
+  --blue-900: #0c4a6e;
+  --orange-50: #eff6ff;
+  --orange-500: #0ea5e9;
+  --orange-600: #0284c7;
+  --orange-700: #0369a1;
   --red-50: #fef2f2;
   --red-600: #dc2626;
   --red-700: #b91c1c;
@@ -136,7 +142,7 @@ textarea {
 
 .site-footer {
   margin-top: 3rem;
-  background: linear-gradient(160deg, #14532d 0%, #0f3f22 100%);
+  background: linear-gradient(135deg, #14532d 0%, #0f766e 48%, #075985 100%);
   color: #ecfdf5;
   padding: 2.6rem 0 1.4rem;
 }
