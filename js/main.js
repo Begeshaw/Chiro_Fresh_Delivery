@@ -25,10 +25,10 @@ async function initHome() {
       catBox.innerHTML = cats
         .map(
           (c) => `
-          <a href="./pages/products.html?category=${encodeURIComponent(c.id)}" class="card card-green" style="display:block;text-align:center;font-weight:700;padding:0.75rem;">
-            <img src="${escapeHtml(getCategoryImage(c.slug, './'))}" alt="${escapeHtml(getLocalizedName(c, lang))}" loading="lazy"
-              style="width:100%;height:110px;object-fit:cover;border-radius:10px;margin-bottom:0.6rem;" />
-            <div style="font-size:0.98rem;color:#0f172a;">${escapeHtml(getLocalizedName(c, lang))}</div>
+          <a href="./pages/products.html?category=${encodeURIComponent(c.id)}" class="card card-green category-card">
+            <img src="${escapeHtml(getCategoryImage(c.slug, './'))}" alt="${escapeHtml(getLocalizedName(c, lang))}" loading="lazy" class="category-card-img" />
+            <div style="font-size:1.08rem;color:#0f172a;">${escapeHtml(getLocalizedName(c, lang))}</div>
+            <div class="text-green" style="font-size:0.8rem;margin-top:0.2rem;">Browse Harvests &rarr;</div>
           </a>
         `
         )
