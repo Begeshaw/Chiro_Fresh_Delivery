@@ -243,7 +243,7 @@
             } catch (err) {
               showToast(err.message, 'error');
               payBtn.disabled = false;
-              payBtn.textContent = `Pay ${formatEtb(order.total_amount)} via ${ch.title}`;
+              payBtn.textContent = `Confirm & Pay ${formatEtb(order.total_amount)} via ${ch.title}`;
             }
           });
         } catch (err) {
